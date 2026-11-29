@@ -49,7 +49,11 @@ Five tabs: Home, Book, Shop, My classes and Me. The selected tab is marked with 
 
 ## The Shop tab
 
-Everything to buy, in one place. Shortcuts at the top (Packs, Memberships, Gift cards, Studio shop) jump to each part. Each package is a card with its name, one line on what it includes, and the price at the foot; gift cards are a row like the others; and in the studio shop the size or colour and **Add** sit in the same place on every item.
+Everything to buy, one part at a time. Tabs at the top: **Packages** (class packs, then memberships), **Gift cards** and **Studio shop**. The Shop always opens on Packages, and the chosen tab is marked with a bar in the brand colour; only that tab's items show. Arrow keys move between tabs. A tab the studio doesn't use (no gift cards, nothing in the studio shop) isn't shown, and with only packages there are no tabs.
+
+- **Packages:** each package is a card with its name, one line on what it includes, and the price at the foot.
+- **Gift cards:** a row that opens the gift card page. Back returns to the Gift cards tab (the tab is kept in the address: `#/shop/gifts`, `#/shop/goods`).
+- **Studio shop:** the size or colour and **Add** sit in the same place on every item. The basket is below the items, never over them; while it's off screen, a slim bar says how many items and the total, and takes you to it. The tab shows how many items are in the basket, and the basket is kept when changing tabs.
 
 What's in it:
 - class packs and memberships;

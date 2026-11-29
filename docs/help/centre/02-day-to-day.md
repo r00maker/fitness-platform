@@ -25,7 +25,7 @@ id: add-class
 title: Adding and changing classes
 category: Day to day
 summary: Add one class or a repeating one, move it, change it or cancel it.
-keywords: new class, create class, add class, recurring, repeat, timetable, schedule, edit class, move class, drag, cancel class, appointment, private session, template, room
+keywords: new class, create class, add class, recurring, repeat, timetable, schedule, edit class, move class, drag, cancel class, appointment, private session, template, room, month, month view, calendar, phone, mobile, who is teaching
 ---
 ## Add a class
 
@@ -44,6 +44,15 @@ keywords: new class, create class, add class, recurring, repeat, timetable, sche
 - **No room?** If a location is one open space, choose **No room**.
 - **Versions of a class**, like "Reformer - Beginner" and "Reformer - Intermediate": the calendar always shows the full name, so you can tell them apart.
 - **Appointments** (private sessions, not on the public timetable): choose **+ New appointment**. You can add the client straight away.
+
+## See the month on a phone
+
+On **Schedule**, choose **Month**. On a phone, the month shows as a grid of days with a dot for each class. Tap a day to see its classes underneath, by name:
+
+- **Owners, admins and Front of House** also see who teaches each class, the room and how full it is.
+- **Instructors** see only their own classes, with the room and how full each one is.
+
+Tap a class to open it, or **Hour by hour** to see that day as a timeline. Closed days are shaded. On a computer, the month shows every class in the grid.
 
 ## Change a class
 
