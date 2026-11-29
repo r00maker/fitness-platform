@@ -85,7 +85,8 @@ const file = "file://" + path.join(__dirname, "cl-test.html");
     ok(`${label}: one location's closure says where (${hv})`, hv === "Closed at Holland Village: Floor repairs");
     await ev(`state.view = "month"; state.anchor = fromYmdHm("2026-11-16", "00:00"); render()`);
     await p.waitForTimeout(150);
-    ok(`${label}: month view marks it`, (await p.locator('.mc.closed[data-day="2026-11-16"] .closedchip').count()) === 1);
+    // Phones show staff the month as a grid of days (mkt31.js): the closed day is shaded and named in the day's heading.
+    ok(`${label}: month view marks it`, (await p.locator('.mc.closed[data-day="2026-11-16"] .closedchip').count()) === 1 || ((await p.locator('.pmc.closed[data-pmday="2026-11-16"]').count()) === 1 && /Deepavali/.test(await p.locator(".pmhead .closedtag").first().textContent())));
     await shot("month", false);
     await role("client");
     await calendarWeek("2026-11-16");

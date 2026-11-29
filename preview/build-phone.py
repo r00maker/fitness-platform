@@ -52,11 +52,13 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
 </style>
 <div class="wrap">
   <header><h1>The studio app on phones</h1><p>Each phone runs the real preview at phone width. Scroll inside a phone, tap anything, and book or check people in. Sample data; nothing is sent anywhere.</p></header>
-  <div class="tabs" role="group" aria-label="Choose a phone"><button type="button" data-tab="0" aria-pressed="true">Client: book a class</button><button type="button" data-tab="1" aria-pressed="false">Instructor: My day</button><button type="button" data-tab="2" aria-pressed="false">Instructor: check-in</button></div>
+  <div class="tabs" role="group" aria-label="Choose a phone"><button type="button" data-tab="0" aria-pressed="true">Client: book a class</button><button type="button" data-tab="1" aria-pressed="false">Instructor: My day</button><button type="button" data-tab="2" aria-pressed="false">Instructor: check-in</button><button type="button" data-tab="3" aria-pressed="false">Admin: the month</button><button type="button" data-tab="4" aria-pressed="false">Instructor: the month</button></div>
   <div class="row">
     <figure class="on" data-fig="0"><div class="phone"><div class="screen"><div class="loading">Opening…</div><iframe title="Client booking a class on a phone" data-boot="client"></iframe></div></div><figcaption><b>Client: book a class</b><span>The next 14 days in a strip, that day's classes first, notices on one line, every filter behind one Filter button.</span></figcaption></figure>
     <figure data-fig="1"><div class="phone"><div class="screen"><div class="loading">Opening…</div><iframe title="Instructor's My day on a phone" data-boot="instructor"></iframe></div></div><figcaption><b>Instructor: My day</b><span>Up next comes first: when it starts, who's booked, missing waivers and first-timers, and Check in.</span></figcaption></figure>
     <figure data-fig="2"><div class="phone"><div class="screen"><div class="loading">Opening…</div><iframe title="Instructor's check-in mode on a phone" data-boot="checkin"></iframe></div></div><figcaption><b>Instructor: check-in mode</b><span>Big rows by first name, search, waiver prompt, tap again to undo. Here the class starts in 30 minutes, so check-in is open.</span></figcaption></figure>
+    <figure data-fig="3"><div class="phone"><div class="screen"><div class="loading">Opening…</div><iframe title="Admin's month on a phone" data-boot="adminmonth"></iframe></div></div><figcaption><b>Admin: the month</b><span>A dot for each class on every day. Tap a day to see its classes by name, with who teaches each one.</span></figcaption></figure>
+    <figure data-fig="4"><div class="phone"><div class="screen"><div class="loading">Opening…</div><iframe title="Instructor's month on a phone" data-boot="instructormonth"></iframe></div></div><figcaption><b>Instructor: the month</b><span>Their own classes only: the days they teach, and each class by name with its room and bookings.</span></figcaption></figure>
   </div>
 </div>
 <script>
@@ -65,6 +67,8 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
   const BOOT = {
     client: "click('client'); location.hash = 'schedule';",
     instructor: "click('instructor'); location.hash = 'home';",
+    adminmonth: "click('admin'); location.hash = 'schedule'; setTimeout(() => { document.querySelector('#views [data-view=\"month\"]')?.click(); document.querySelector('#canvas')?.scrollIntoView(); }, 120);",
+    instructormonth: "click('instructor'); location.hash = 'schedule'; setTimeout(() => { document.querySelector('#views [data-view=\"month\"]')?.click(); document.querySelector('#canvas')?.scrollIntoView(); }, 120);",
     checkin: "click('instructor'); location.hash = 'home'; setTimeout(() => { window.__t(\"{ const s = SESSIONS.find((x) => x.instr === ME.instructor && sameDay(x.start, NOW) && x.start > NOW); const d = s.end - s.start; s.start = addMin(NOW, 30); s.end = new Date(s.start.getTime() + d); render(); }\"); setTimeout(() => document.querySelector('[data-checkin]')?.click(), 120); }, 200);",
   };
   // Hide the preview's own role and plan switches inside each phone: each phone is one person.

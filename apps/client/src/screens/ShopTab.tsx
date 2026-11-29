@@ -1,10 +1,11 @@
 /**
- * The Shop tab: everything to buy in one place. Packages (class packs and memberships), gift
- * cards, and the studio's merchandise with a basket. Checkout is its own screen with the bill,
+ * The Shop tab: everything to buy in one place, one part at a time as tabs. Packages (class
+ * packs and memberships) come first and are chosen when the shop opens; then gift cards, and
+ * the studio's merchandise with a basket. Checkout is its own screen with the bill,
  * a start date (packages that start when bought), unused classes to bring across, a discount,
  * studio credit, and how to pay.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { payInDemo } from "../components/PaySheet";
 import { Loading, PayChoice, Problem, SubHead, useAction } from "../components/ui";
 import type { CheckoutChoices, GiftCardShop, Placed, Plan, Product, Quote } from "../data/types";
@@ -31,15 +32,21 @@ export function usePlaced() {
 /** The studio's ways to pay for a one-off order (online, or at the desk). */
 const PAY = [{ payWith: "online", label: "Pay online", fee: null, total: "" }, { payWith: "desk", label: "Pay at the studio", fee: null, total: "" }];
 
+/** The shop's parts, shown one at a time as tabs. Paths: shop (Packages), shop/gifts, shop/goods. */
+type ShopPart = "packages" | "gifts" | "goods";
+const isPart = (x: string | undefined): x is ShopPart => x === "packages" || x === "gifts" || x === "goods";
+
 const Chevron = () => <svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>;
 
 export function ShopTab() {
-  const { api, go, studio } = useStore();
+  const { api, go, studio, path } = useStore();
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [shop, setShop] = useState<{ giftCards: boolean; products: Product[] } | null>(null);
   const [basket, setBasket] = useState<{ p: Product; option?: string; qty: number }[]>([]);
   const [opts, setOpts] = useState<Record<string, string>>({});
   const [payWith, setPayWith] = useState("online");
+  // The Shop tab opens on Packages; Back from a page opened in another part returns to that part.
+  const [part, setPart] = useState<ShopPart>(() => (isPart(path[1]) ? path[1] : "packages"));
   const a = useAction();
   const placed = usePlaced();
   useEffect(() => { void api.plans().then(setPlans); void api.shop().then(setShop).catch(() => setShop({ giftCards: false, products: [] })); }, [api]);
@@ -72,79 +79,124 @@ export function ShopTab() {
     </ul>
   );
 
-  // Shortcuts to each part of the shop, so nothing is a long scroll away.
-  const parts = [
-    packs.length > 0 && ["packsT", "Packs"],
-    members.length > 0 && ["memT", "Memberships"],
-    shop?.giftCards && ["giftT", "Gift cards"],
-    !!shop?.products.length && ["goodsT", "Studio shop"],
-  ].filter(Boolean) as [string, string][];
-  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  // One part of the shop at a time, as tabs: Packages first and chosen when the shop opens.
+  const parts = ([
+    (packs.length > 0 || members.length > 0) && ["packages", "Packages"],
+    shop?.giftCards && ["gifts", "Gift cards"],
+    !!shop?.products.length && ["goods", "Studio shop"],
+  ].filter(Boolean) as [ShopPart, string][]);
+  const shown: ShopPart = parts.some(([k]) => k === part) ? part : parts[0]?.[0] ?? "packages";
+  const choose = (k: ShopPart) => {
+    setPart(k);
+    // Kept in the address (without a new history step), so Back from a page opened here returns to this part.
+    history.replaceState(null, "", k === "packages" ? "#/shop" : `#/shop/${k}`);
+    window.scrollTo({ top: 0 });
+  };
+  const onKeys = (e: KeyboardEvent) => {
+    const i = parts.findIndex(([k]) => k === shown);
+    const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? parts.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const k = parts[(to + parts.length) % parts.length]![0];
+    choose(k);
+    document.getElementById(`shopTab-${k}`)?.focus();
+  };
+  const items = basket.reduce((n, x) => n + x.qty, 0);
+  // The basket sits under the products; while it's off screen, a slim bar says what's in it.
+  const basketRef = useRef<HTMLElement>(null);
+  const [basketSeen, setBasketSeen] = useState(false);
+  useEffect(() => {
+    const el = basketRef.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setBasketSeen(!!e?.isIntersecting), { threshold: 0.15 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, basket.length > 0]);
+  const toBasket = () => basketRef.current?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "end" });
+  const panel = (k: ShopPart) => (parts.length > 1 ? { role: "tabpanel", id: `shopPanel-${k}`, "aria-labelledby": `shopTab-${k}` } : {});
 
   return (
     <div className="shop-tab">
       <header className="screen-head"><h1>Shop</h1></header>
       {!plans && <Loading />}
-      {parts.length > 2 && (
-        <nav className="shop-jump" aria-label="Parts of the shop">
-          {parts.map(([id, label]) => <button key={id} type="button" className="chip" onClick={() => jump(id)}>{label}</button>)}
-        </nav>
-      )}
-      {packs.length > 0 && <section aria-labelledby="packsT"><h2 id="packsT">Class packs</h2>{planList(packs)}</section>}
-      {members.length > 0 && <section aria-labelledby="memT"><h2 id="memT">Memberships</h2>{planList(members)}</section>}
-      {shop?.giftCards && (
-        <section aria-labelledby="giftT">
-          <h2 id="giftT">Gift cards</h2>
-          <button type="button" className="plan plan-row" onClick={() => go("shop/gift-card")}>
-            <span className="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3.5-5-1.2C7 7 9.5 7 12 7Zm0 0c1.5-3 5-3.5 5-1.2C17 7 14.5 7 12 7Z" /></svg></span>
-            <span className="plan-row-text"><span className="plan-name">Give a gift card</span><span className="plan-terms">For a friend, or to keep as credit</span></span>
-            <Chevron />
-          </button>
-        </section>
-      )}
-      {!!shop?.products.length && (
-        <section aria-labelledby="goodsT">
-          <h2 id="goodsT">Studio shop</h2>
-          <p className="muted section-sub">Pay here, then collect it at the front desk.</p>
-          <ul className="products">
-            {shop.products.map((p) => (
-              <li key={p.id} className={`product${p.soldOut ? " is-out" : ""}`}>
-                <div className="product-text">
-                  <h3>{p.name}</h3>
-                  {p.description && <p>{p.description}</p>}
-                  <p className="product-price">{p.price}</p>
-                </div>
-                <div className="product-act">
-                  {p.options.length > 0 && (
-                    <label className="select"><span className="sr-only">Size or colour for {p.name}</span>
-                      <select value={opts[p.id] ?? p.options.find((o) => !o.soldOut)?.name} onChange={(e) => setOpts((o) => ({ ...o, [p.id]: e.target.value }))}>
-                        {p.options.map((o) => <option key={o.name} value={o.name} disabled={o.soldOut}>{o.name}{o.soldOut ? " (sold out)" : ""}</option>)}
-                      </select>
-                    </label>
-                  )}
-                  <button type="button" className="btn btn-quiet" disabled={p.soldOut} onClick={() => add(p)} aria-label={`Add ${p.name}`}>{p.soldOut ? "Sold out" : "Add"}</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {basket.length > 0 && (
-        <section className="basket" aria-labelledby="basketT">
-          <h2 id="basketT">Your basket</h2>
-          {basket.map((x, i) => (
-            <p key={i} className="bill-line">
-              <span>{x.p.name}{x.option ? ` (${x.option})` : ""}{x.qty > 1 ? ` ×${x.qty}` : ""}</span>
-              <span>{fmt(x.p.priceCents * x.qty)} <button type="button" className="btn btn-text" aria-label={`Remove ${x.p.name}`} onClick={() => setBasket((b) => b.filter((_, k) => k !== i))}>Remove</button></span>
-            </p>
+      {parts.length > 1 && (
+        <div className="shop-tabs" role="tablist" aria-label="Parts of the shop" onKeyDown={onKeys}>
+          {parts.map(([k, label]) => (
+            <button key={k} id={`shopTab-${k}`} type="button" role="tab" aria-selected={k === shown} aria-controls={`shopPanel-${k}`} tabIndex={k === shown ? 0 : -1} onClick={() => choose(k)}>
+              {label}{k === "goods" && items > 0 ? <span className="shop-count" aria-label={`, ${items} in your basket`}>{items}</span> : null}
+            </button>
           ))}
-          <p className="bill-total"><span>Total</span><span>{fmt(total)}</span></p>
-          <PayChoice options={PAY.map((o) => ({ ...o, total: fmt(total) }))} value={payWith} onChange={setPayWith} />
-          <Problem text={a.error} />
-          <button type="button" className="btn btn-main btn-wide" disabled={a.busy} onClick={() => void a.run(() => api.buyProducts(basket.map((x) => ({ productId: x.p.id, option: x.option, quantity: x.qty })), payWith)).then((r) => placed(r, "me"))}>
-            {a.busy ? "One moment…" : payWith === "desk" ? "Order and pay at the studio" : `Pay ${fmt(total)}`}
+        </div>
+      )}
+      {shown === "packages" && plans && (
+        <div className="shop-panel" {...panel("packages")}>
+          {packs.length > 0 && <section aria-labelledby="packsT"><h2 id="packsT">Class packs</h2>{planList(packs)}</section>}
+          {members.length > 0 && <section aria-labelledby="memT"><h2 id="memT">Memberships</h2>{planList(members)}</section>}
+          {!packs.length && !members.length && <p className="empty">The studio isn't selling packages here right now.</p>}
+        </div>
+      )}
+      {shown === "gifts" && shop?.giftCards && (
+        <div className="shop-panel" {...panel("gifts")}>
+          <section aria-labelledby="giftT">
+            <h2 id="giftT" className="sr-only">Gift cards</h2>
+            <button type="button" className="plan plan-row" onClick={() => go("shop/gift-card")}>
+              <span className="plan-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1.5-3-5-3.5-5-1.2C7 7 9.5 7 12 7Zm0 0c1.5-3 5-3.5 5-1.2C17 7 14.5 7 12 7Z" /></svg></span>
+              <span className="plan-row-text"><span className="plan-name">Give a gift card</span><span className="plan-terms">For a friend, or to keep as credit</span></span>
+              <Chevron />
+            </button>
+          </section>
+        </div>
+      )}
+      {shown === "goods" && !!shop?.products.length && (
+        <div className="shop-panel" {...panel("goods")}>
+          <section aria-labelledby="goodsT">
+            <h2 id="goodsT" className="sr-only">Studio shop</h2>
+            <p className="muted section-sub">Pay here, then collect it at the front desk.</p>
+            <ul className="products">
+              {shop.products.map((p) => (
+                <li key={p.id} className={`product${p.soldOut ? " is-out" : ""}`}>
+                  <div className="product-text">
+                    <h3>{p.name}</h3>
+                    {p.description && <p>{p.description}</p>}
+                    <p className="product-price">{p.price}</p>
+                  </div>
+                  <div className="product-act">
+                    {p.options.length > 0 && (
+                      <label className="select"><span className="sr-only">Size or colour for {p.name}</span>
+                        <select value={opts[p.id] ?? p.options.find((o) => !o.soldOut)?.name} onChange={(e) => setOpts((o) => ({ ...o, [p.id]: e.target.value }))}>
+                          {p.options.map((o) => <option key={o.name} value={o.name} disabled={o.soldOut}>{o.name}{o.soldOut ? " (sold out)" : ""}</option>)}
+                        </select>
+                      </label>
+                    )}
+                    <button type="button" className="btn btn-quiet" disabled={p.soldOut} onClick={() => add(p)} aria-label={`Add ${p.name}`}>{p.soldOut ? "Sold out" : "Add"}</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        {basket.length > 0 && (
+          <section className="basket" aria-labelledby="basketT" ref={basketRef}>
+            <h2 id="basketT">Your basket</h2>
+            {basket.map((x, i) => (
+              <p key={i} className="bill-line">
+                <span>{x.p.name}{x.option ? ` (${x.option})` : ""}{x.qty > 1 ? ` ×${x.qty}` : ""}</span>
+                <span>{fmt(x.p.priceCents * x.qty)} <button type="button" className="btn btn-text" aria-label={`Remove ${x.p.name}`} onClick={() => setBasket((b) => b.filter((_, k) => k !== i))}>Remove</button></span>
+              </p>
+            ))}
+            <p className="bill-total"><span>Total</span><span>{fmt(total)}</span></p>
+            <PayChoice options={PAY.map((o) => ({ ...o, total: fmt(total) }))} value={payWith} onChange={setPayWith} />
+            <Problem text={a.error} />
+            <button type="button" className="btn btn-main btn-wide" disabled={a.busy} onClick={() => void a.run(() => api.buyProducts(basket.map((x) => ({ productId: x.p.id, option: x.option, quantity: x.qty })), payWith)).then((r) => placed(r, "me"))}>
+              {a.busy ? "One moment…" : payWith === "desk" ? "Order and pay at the studio" : `Pay ${fmt(total)}`}
+            </button>
+          </section>
+        )}
+        {basket.length > 0 && !basketSeen && (
+          <button type="button" className="basket-bar" onClick={toBasket}>
+            <span>{items} {items === 1 ? "item" : "items"} · {fmt(total)}</span><span className="basket-bar-go">See basket</span>
           </button>
-        </section>
+        )}
+        </div>
       )}
     </div>
   );

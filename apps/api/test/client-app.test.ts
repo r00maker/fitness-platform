@@ -34,7 +34,7 @@ async function setup() {
     return ids;
   };
   const progress = async (who = s.c1) => (await who.call("GET", "/me/progress")).body;
-  return { s, cls, attend, progress };
+  return { s, cls, attend, progress, lastMorning };
 }
 
 describe("client progress", () => {
@@ -81,7 +81,7 @@ describe("client progress", () => {
   });
 
   it("earns achievements: early riser and explorer", async () => {
-    const { s, attend, progress } = await setup();
+    const { s, attend, progress, lastMorning } = await setup();
     const barre = (await s.owner.call("POST", "/class-types", { name: "Barre", color: "#DB2777" })).body.id;
     const yoga = (await s.owner.call("POST", "/class-types", { name: "Yoga", color: "#059669" })).body.id;
     await attend(s.c1, 5, { early: true });
@@ -90,7 +90,10 @@ describe("client progress", () => {
     const a = (await progress()).achievements;
     expect(a.find((x: { key: string }) => x.key === "early")).toMatchObject({ earned: true, title: "Early riser" });
     expect(a.find((x: { key: string }) => x.key === "explorer")).toMatchObject({ earned: true });
-    expect(a.find((x: { key: string }) => x.key === "streak")).toMatchObject({ earned: false, progress: { have: 1, need: 4 } });
+    // The early classes were on the latest morning (yesterday, before 7am), the rest about an hour ago:
+    // on a Monday before 7am in Singapore that's Sunday and Monday, two weeks in a row.
+    const weeks = new Set([lastMorning(), DateTime.now().setZone("Asia/Singapore").minus({ minutes: 75 })].map((d) => d.startOf("week").toISODate())).size;
+    expect(a.find((x: { key: string }) => x.key === "streak")).toMatchObject({ earned: false, progress: { have: weeks, need: 4 } });
   });
 });
 
