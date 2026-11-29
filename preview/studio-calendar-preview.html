@@ -2040,10 +2040,9 @@ body.bp-on { overflow: hidden }
 .pmc.closed { background: color-mix(in srgb, var(--warn) 9%, transparent); }
 .pmc:hover { background: var(--sunk); }
 .pmc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.pmdots { display: flex; gap: 2px; align-items: center; justify-content: center; height: 6px; max-width: 100%; }
+.pmdots { display: flex; gap: 2px; align-items: center; justify-content: center; height: 6px; max-width: 100%; overflow: hidden; }
 .pmdots i { width: 5px; height: 5px; border-radius: 50%; background: var(--t); flex: none; }
 .pmdots i.cx { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
-.pmdots em { font-style: normal; font-size: 9.5px; line-height: 1; color: var(--muted); font-weight: 600; }
 .pmday { padding: 4px 0 6px; }
 .pmhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px 6px; }
 .pmhead h3 { margin: 0; font-family: var(--display); font-size: 16px; }
@@ -2051,21 +2050,29 @@ body.bp-on { overflow: hidden }
 .pmhead .linkbtn { margin-left: auto; }
 .pmhead .closedtag { flex-basis: 100%; order: 9; }
 .pmlist { display: flex; flex-direction: column; }
-.pmrow { display: grid; grid-template-columns: 52px 4px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 14px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; text-align: left; width: 100%; color: var(--fg); }
+.pmrow { display: grid; grid-template-columns: 60px 4px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 14px; border: 0; border-top: 1px solid var(--line-soft); background: transparent; text-align: left; width: 100%; color: var(--fg); }
 .pmrow:hover { background: var(--sunk); }
 .pmrow.selected { background: var(--accent-soft); }
-.pmrow .t { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.pmrow .t b { color: var(--fg); font-size: 13.5px; font-weight: 600; }
+.pmrow .t { display: flex; flex-direction: column; white-space: nowrap; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pmrow .t b { color: var(--fg); font-size: 13px; font-weight: 600; }
 .pmrow .c { width: 4px; align-self: stretch; min-height: 34px; border-radius: 2px; background: var(--t); }
 .pmrow .m { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pmrow .nm { font-size: 14px; line-height: 1.3; overflow-wrap: break-word; }
 .pmrow .s { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .pmrow .s .av { vertical-align: -4px; margin-right: 4px; }
 .pmrow .s .warn { color: var(--warn); }
-.pmrow .r { font-size: 12.5px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.pmrow .r { display: flex; flex-direction: column; align-items: flex-end; font-size: 12px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pmrow .r b { font-size: 13.5px; font-weight: 600; color: var(--fg); }
+.pmrow .r b.full { color: var(--warn); }
 .pmrow.cx .nm { text-decoration: line-through; color: var(--muted); }
 .pmrow.cx .c { background: var(--muted); }
 .pmempty { margin: 0; padding: 14px; color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line-soft); }
+
+/* The month on computers: time and who teaches above the full class name */
+.dmonth .mchip > span { display: flex; flex-direction: column; gap: 0; font-weight: 600; line-height: 1.25; }
+.dmonth .mchip .mt { font-size: 10.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dmonth .mchip { padding: 3px 6px; }
+.dmonth .mc { min-height: 104px; }
 
 /* MKT-CSS-END */
 </style>
@@ -13210,6 +13217,8 @@ body.bp-on { overflow: hidden }
     addHelpLink();
   }
   // ===========================================================================
+  // The month. On computers: every day of the weeks the month touches, each class with its time,
+  // who teaches it (admins and Front of House) and its full name on a line of its own.
   // Month on phones, for staff. The month as a grid of days (a dot for each class), with the
   // chosen day's classes listed underneath by name. Admins and Front of House also see who
   // teaches each class; instructors see their own classes. Tap a day to choose it, tap a class
@@ -13236,22 +13245,31 @@ body.bp-on { overflow: hidden }
       choose(d);
       return d;
     }
+    /** Whole weeks (Monday to Sunday) that the month touches, so the last row is never cut short. */
+    function weeksIn(a) {
+      const first = new Date(a.getFullYear(), a.getMonth(), 1), last = new Date(a.getFullYear(), a.getMonth() + 1, 0);
+      return Math.round((startOfWeek(last) - startOfWeek(first)) / (7 * 864e5)) + 1;
+    }
     function choose(d) { PM.day = ymd(d); state.anchor = day(d); PM.seen = state.anchor.getTime(); }
 
     function gridHTML(sel) {
       const a = state.anchor, list = visibleSessions();
       const start = startOfWeek(new Date(a.getFullYear(), a.getMonth(), 1));
       const cells = [];
-      for (let i = 0; i < 42; i++) {
+      for (let i = 0; i < weeksIn(a) * 7; i++) {
         const d = addDays(start, i);
-        if (i >= 35 && !sameMonth(d, a)) break;
         const items = list.filter((s) => sameDay(s.start, d)), closed = closedFor(d).length > 0, on = sameDay(d, sel);
-        const dots = items.slice(0, 5).map((s) => `<i class="${s.status === "cancelled" ? "cx" : ""}" style="--t:var(--t-${s.type})"></i>`).join("") + (items.length > 5 ? `<em>+${items.length - 5}</em>` : "");
+        // Up to four dots, so a busy day never spills into the next; the day's list gives the count.
+        const dots = items.slice(0, 4).map((s) => `<i class="${s.status === "cancelled" ? "cx" : ""}" style="--t:var(--t-${s.type})"></i>`).join("");
         cells.push(`<button type="button" class="pmc ${sameMonth(d, a) ? "" : "out"} ${sameDay(d, NOW) ? "today" : ""} ${on ? "on" : ""} ${closed ? "closed" : ""}" data-pmday="${ymd(d)}" aria-pressed="${on}" aria-label="${LONG[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}: ${closed ? `${closedLabel(closedFor(d)[0])}, ` : ""}${items.length ? plural(items.length, "class", "classes") : "no classes"}"><span class="n">${d.getDate()}</span><span class="pmdots" aria-hidden="true">${dots}</span></button>`);
       }
       return `<div class="pmonth" role="group" aria-label="Choose a day">${["M", "T", "W", "T", "F", "S", "S"].map((x, i) => `<span class="pmh" aria-hidden="true" title="${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}">${x}</span>`).join("")}${cells.join("")}</div>`;
     }
 
+    function bookedHTML(s) {
+      const full = s.roster.length >= s.cap;
+      return `<b class="${full ? "full" : ""}">${s.roster.length}/${s.cap}</b>${s.waitlist.length ? `<small>${s.waitlist.length} waiting</small>` : full ? "<small>Full</small>" : ""}`;
+    }
     function rowHTML(s) {
       const mine = state.role === "instructor";
       const cx = s.status === "cancelled";
@@ -13263,7 +13281,7 @@ body.bp-on { overflow: hidden }
       return `<button type="button" class="pmrow ${state.selected.has(s.id) ? "selected" : ""} ${cx ? "cx" : ""}" data-open="${s.id}" style="--t:var(--t-${s.type})">
         <span class="t"><b>${short(s.start)}</b><span>${mins(s)} min</span></span><span class="c" aria-hidden="true"></span>
         <span class="m"><b class="nm">${esc(TYPES[s.type].name)}</b><span class="s">${cx ? "Cancelled · " : ""}${sub}${flags.length ? ` · <span class="warn">${esc(flags[0])}</span>` : ""}</span></span>
-        <span class="r">${cx ? "" : spotsText(s)}</span></button>`;
+        <span class="r">${cx ? "" : bookedHTML(s)}</span></button>`;
     }
 
     function phoneMonthHTML() {
@@ -13281,12 +13299,31 @@ body.bp-on { overflow: hidden }
       $("#pmHours").onclick = () => { state.view = "day"; render(); };
     }
 
+    function deskMonthHTML() {
+      const a = state.anchor, list = visibleSessions();
+      const start = startOfWeek(new Date(a.getFullYear(), a.getMonth(), 1));
+      const who = (s) => (state.role === "admin" || state.role === "foh" ? ` · ${s.instr ? esc(firstName(STAFF[s.instr])) : "TBC"}` : "");
+      const cells = [];
+      for (let i = 0; i < weeksIn(a) * 7; i++) {
+        const d = addDays(start, i);
+        const items = list.filter((s) => sameDay(s.start, d)).sort((x, y) => x.start - y.start);
+        const shown = items.slice(0, 3);
+        cells.push(`<button type="button" class="mc ${sameMonth(d, a) ? "" : "out"} ${sameDay(d, NOW) ? "today" : ""} ${closedCls(d)}" data-day="${ymd(d)}" aria-label="${fmtDay(d)}, ${closedFor(d).length ? `${closedLabel(closedFor(d)[0])}, ` : ""}${plural(items.length, "class", "classes")}">
+          <span class="n">${d.getDate()}</span>${closedChip(d)}
+          ${shown.map((s) => `<span class="mchip ${s.status === "cancelled" ? "cx" : ""}" style="--t:var(--t-${s.type})"><i></i><span><small class="mt">${short(s.start)}${who(s)}</small>${esc(TYPES[s.type].name)}</span></span>`).join("")}
+          ${items.length > shown.length ? `<span class="more">+${items.length - shown.length} more</span>` : ""}
+        </button>`);
+      }
+      return `<div class="month dmonth">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x) => `<div class="mh">${x}</div>`).join("")}${cells.join("")}</div>`;
+    }
+
     const renderBeforeMonth = render;
     render = function () { // eslint-disable-line no-func-assign
       renderBeforeMonth();
       const canvas = $("#canvas");
       const on = isStaff() && state.page === "schedule" && state.view === "month" && phone();
       canvas?.classList.toggle("pmmode", on);
+      if (state.page === "schedule" && state.view === "month" && !phone() && canvas) { canvas.innerHTML = deskMonthHTML(); return; }
       if (!on) return;
       canvas.innerHTML = phoneMonthHTML();
       $("#rangeLabel").textContent = `${MONTH_FULL[state.anchor.getMonth()]} ${state.anchor.getFullYear()}`;

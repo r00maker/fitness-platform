@@ -41,6 +41,14 @@ const file = "file://" + path.join(__dirname, "pm-test.html");
     if (desk) {
       ok(`${label}: computers keep the full month grid`, (await count(".month .mc")) >= 28 && (await count(".pmonth")) === 0);
       ok(`${label}: class names in the grid`, (await count(".month .mchip")) > 0);
+      const cells = await count(".month .mc");
+      ok(`${label}: whole weeks, the last one too (${cells} days)`, cells % 7 === 0 && cells >= 35);
+      const staff = await ev("Object.values(STAFF).map((n) => n.split(' ')[0])");
+      const times = await texts(".month .mchip .mt");
+      ok(`${label}: each class shows its time and who teaches`, times.length > 0 && times.every((t) => /\d(am|pm)/.test(t) && (t.includes("TBC") || staff.some((n) => t.includes(n)))));
+      await role("instructor");
+      await month();
+      ok(`${label}: instructors see times without names`, (await texts(".month .mchip .mt")).every((t) => !t.includes("·")));
     } else {
       const today = await ev("ymd(NOW)");
       ok(`${label}: a grid of the month's days`, (await count(".pmonth .pmc")) >= 28);
