@@ -65,6 +65,7 @@ What's set up for that:
 - **Postmark:** the `skedoo.io` domain, with its DKIM record and `pm-bounces` Return-Path record in GoDaddy; the account is approved.
 - **Supabase SMTP:** `smtp.postmarkapp.com`, port 587, sender `Skedoo <hello@skedoo.io>`; the username and password are the Postmark server token.
 - **Supabase templates:** **Magic Link** and **Confirm signup** carry the code as `{{ .Token }}`, with no link, since the page only asks for the code.
+- **Supabase code length:** Authentication → Sign In / Providers → Email → **Email OTP Length** is **6**. The trial page and both apps take exactly 6 digits; Supabase can default to 8.
 - **Supabase URL Configuration:** the Site URL is `https://skedoo.io`.
 
 To take it back to a preview (says so, sends nothing, makes nothing), set it to `preview` and merge.
