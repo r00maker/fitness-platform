@@ -72,6 +72,16 @@ To take it back to a preview (says so, sends nothing, makes nothing), set it to 
 
 Until the studio web app has an address (`SITE_STUDIO_APP_URL`), the last step of the trial tells people to sign in to the studio app without a link to it.
 
+## Removing a trial (for testing)
+
+Each sign-up on the trial page makes a real studio. To remove one, for example your own test, so the same email can start a trial again:
+
+1. In Render, open **studio-api → Shell**.
+2. Run `node dist/scripts/remove-trial.mjs someone@example.com`. It lists what would be removed and changes nothing.
+3. If that's right, run it again with `--yes` at the end.
+
+It removes only studios started as a trial and never moved onto a paid plan, with everything in them. It also removes the person's account if no other studio uses it. Their Supabase sign-in stays; that's harmless, and it can be deleted under **Authentication → Users** in Supabase if wanted. Locally: `pnpm --filter @studio/api trial:remove <email> [--yes]`.
+
 ## Later
 
 - **More settings, as each part goes live:** add these to the `studio-api-settings` group as secrets:

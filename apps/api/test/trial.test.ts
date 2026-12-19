@@ -4,6 +4,7 @@ import { and, count, eq } from "drizzle-orm";
 import { SignJWT } from "jose";
 import { classSessions, memberships, notifications, organizations, users } from "../src/db/schema.js";
 import { notify } from "../src/modules/notifications/outbox.js";
+import { planTrialRemoval, removeTrials } from "../src/modules/trial/remove.js";
 import { app, caller, config, db, hqStaff, pool, reset } from "./helpers.js";
 
 beforeEach(reset);
@@ -125,5 +126,49 @@ describe("the test studio for studios already on another system", () => {
     expect((await hq.call("POST", `/platform/studios/${orgId}/trial`, { action: "convert" })).body.error).toMatchObject({ code: "sandbox" });
     const ask = await (await asOwner(me.id, orgId))("POST", "/trial/start-plan", { plan: "signature" });
     expect(ask.body.next).toMatch(/set up your real studio and move your data/);
+  });
+});
+
+describe("removing a trial (our staff, for testing)", () => {
+  it("removes the trial studio and the account, so the same email can start a trial again", async () => {
+    const email = `remove.${randomUUID().slice(0, 6)}@studio.sg`;
+    const me = await newcomer(email);
+    const { orgId } = (await me.post(body({ kind: "existing" }))).json();
+    const plan = await planTrialRemoval(db, email.toUpperCase());
+    expect(plan).toMatchObject({ found: true, removesAccount: true, kept: [] });
+    expect(plan.trials).toHaveLength(1);
+    expect(plan.trials[0]).toMatchObject({ id: orgId, kind: "existing" });
+    expect(plan.trials[0]!.classes).toBeGreaterThan(0); // the test studio's sample week
+    // Looking changes nothing.
+    expect(await db.select().from(organizations).where(eq(organizations.id, orgId))).toHaveLength(1);
+
+    await removeTrials(db, email);
+    expect(await db.select().from(organizations).where(eq(organizations.id, orgId))).toHaveLength(0);
+    expect(await db.select().from(classSessions).where(eq(classSessions.orgId, orgId))).toHaveLength(0);
+    expect(await db.select().from(users).where(eq(users.email, email))).toHaveLength(0);
+    // Same person, same sign-in: a new trial works.
+    expect((await me.post(body())).statusCode).toBe(201);
+  });
+
+  it("never touches a studio on a paid plan, and keeps an account another studio uses", async () => {
+    const email = `keep.${randomUUID().slice(0, 6)}@studio.sg`;
+    const me = await newcomer(email);
+    const { orgId } = (await me.post(body())).json();
+    await db.update(organizations).set({ trialConvertedAt: new Date() }).where(eq(organizations.id, orgId));
+    const plan = await removeTrials(db, email);
+    expect(plan).toMatchObject({ found: true, trials: [], kept: [{ id: orgId }] });
+    expect(await db.select().from(organizations).where(eq(organizations.id, orgId))).toHaveLength(1);
+
+    // A trial owner who is also a client somewhere else: the trial goes, the account stays.
+    const other = await newcomer();
+    const { orgId: trialId } = (await other.post(body({ studioName: "Other Studio" }))).json();
+    const [{ email: otherEmail }] = await db.select({ email: users.email }).from(users).where(eq(users.id, other.id)) as [{ email: string }];
+    await db.insert(memberships).values({ orgId, userId: other.id, role: "client" });
+    const done = await removeTrials(db, otherEmail);
+    expect(done).toMatchObject({ removesAccount: false });
+    expect(await db.select().from(organizations).where(eq(organizations.id, trialId))).toHaveLength(0);
+    expect(await db.select().from(users).where(eq(users.id, other.id))).toHaveLength(1);
+
+    expect(await planTrialRemoval(db, "nobody@studio.sg")).toMatchObject({ found: false, trials: [] });
   });
 });
