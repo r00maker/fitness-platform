@@ -72,6 +72,11 @@ try {
   ok("book: every filter and day fits on screen", await p.evaluate(() => [...document.querySelectorAll(".chip, .seg, .select, .day, .class-act .btn")].every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; })));
   ok("book: seven days at a time", (await p.locator(".days .day").count()) === 7);
   ok("book: no class counts under the dates", (await p.locator(".day-count").count()) === 0);
+  // Ana doesn't teach every day (none on Sundays in the demo): go to the first day she does.
+  for (let i = 0; i < 7 && (await p.locator(".class-list .fav").count()) === 0; i++) {
+    await p.locator(".days .day").nth(i).click();
+    await p.waitForSelector(".class-list:not(.is-loading)");
+  }
   ok("book: classes with their favourite instructor are starred", (await p.locator(".class-list .fav").count()) > 0);
   await p.getByRole("button", { name: /Classes with Ana/ }).click();
   ok("book: one tap for classes with Ana", (await p.locator(".class-list .class-row, .empty").count()) >= 1 && await p.evaluate(() => [...document.querySelectorAll(".class-list .class-sub")].every((e) => e.textContent.includes("Ana"))));
