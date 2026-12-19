@@ -33,7 +33,12 @@ envVarGroups:
       # Render's load balancer sits in front of the API (for rate limits by real address).
       - key: TRUST_PROXY_HOPS
         value: "1"
-      # Who the API's own emails come from (they start going out once Postmark is added).
+      # The API's own emails (booking confirmations, reminders, receipts, news) go out through
+      # Postmark from this address. POSTMARK_TOKEN (the Postmark server's API token) is a secret,
+      # so it's added to this group in Render's dashboard, never here. Without it the API and the
+      # worker refuse to start, and Render keeps the version before running.
+      - key: EMAIL_PROVIDER
+        value: postmark
       - key: EMAIL_FROM
         value: Skedoo <hello@skedoo.io>
       - key: PUBLIC_API_URL

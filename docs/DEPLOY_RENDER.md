@@ -72,6 +72,12 @@ To take it back to a preview (says so, sends nothing, makes nothing), set it to 
 
 Until the studio web app has an address (`SITE_STUDIO_APP_URL`), the last step of the trial tells people to sign in to the studio app without a link to it.
 
+## The API's own emails
+
+Booking confirmations, reminders, receipts and studios' news go out through Postmark from `Skedoo <hello@skedoo.io>` (`EMAIL_PROVIDER: postmark` in `render.yaml`). Booking emails use Postmark's transactional stream (`outbound`); marketing uses its broadcast stream (`broadcast`), so complaints about marketing can't affect booking emails.
+
+The token is a secret, so it's set in Render, not in the file: **Env Groups → studio-api-settings → Add Environment Variable**, `POSTMARK_TOKEN` = the Postmark server's API token (Postmark → Servers → your server → API Tokens). Add it **before** merging a change that sets `EMAIL_PROVIDER: postmark`: without the token, the API and the worker refuse to start, and Render keeps the version before running.
+
 ## Removing a trial (for testing)
 
 Each sign-up on the trial page makes a real studio. To remove one, for example your own test, so the same email can start a trial again:
@@ -85,7 +91,6 @@ It removes only studios started as a trial and never moved onto a paid plan, wit
 ## Later
 
 - **More settings, as each part goes live:** add these to the `studio-api-settings` group as secrets:
-  - email (`EMAIL_PROVIDER=postmark`, `POSTMARK_TOKEN`, `EMAIL_FROM`);
   - payments (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`);
   - the assistant (`ANTHROPIC_API_KEY`);
   - `SECRETS_KEY` (64 hex characters, for passwords shared during a data move);
