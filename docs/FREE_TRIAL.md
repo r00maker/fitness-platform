@@ -56,10 +56,10 @@ When the 14 days are up, the studio is **read-only**: it can be looked at, but n
   - **Connecting it:** the site's build reads `SITE_API_URL`, `SITE_SUPABASE_URL`, `SITE_SUPABASE_KEY` and `SITE_STUDIO_APP_URL` (from the hosting provider's build settings, or `apps/site/.env`; see `apps/site/.env.example`) and fills them into the page. The build refuses a Supabase secret or service-role key, so only the publishable key can reach the page.
     - **Supabase (`lezcugmdxretpofadjio`), checked:** email sign-in is on, new people can sign up, and it accepts sign-in requests from web pages. The publishable key works.
     - **The API:** `render.yaml` deploys the API, its worker, the database and the site on Render with these settings already filled in. The steps are in `docs/DEPLOY_RENDER.md`. Until the API is deployed, the page stays a preview.
-    - **Still to do in Supabase's dashboard:** our own email sender, and `{{ .Token }}` in the **Magic Link** and **Confirm signup** templates, so the email carries the 6-digit code (see `docs/WEB_APP.md`). Without the token, Supabase's standard email has only a link, which the trial page doesn't use.
+    - **Email:** Supabase sends the code through Postmark from hello@skedoo.io, and its **Magic Link** and **Confirm signup** templates carry `{{ .Token }}` (see `docs/DEPLOY_RENDER.md`).
   - **Locally:** with `SITE_API_URL` alone (e.g. `http://localhost:3000`), it uses the API's dev sign-in, and the code is 000000.
   - **With neither:** it's a preview that says so, sends nothing and makes nothing.
-  - **`SITE_TRIAL=preview`** keeps it a preview even with the settings filled in. That's how skedoo.io runs for now, while we're testing (see `docs/DEPLOY_RENDER.md`).
+  - **`SITE_TRIAL=preview`** keeps it a preview even with the settings filled in. skedoo.io runs with `SITE_TRIAL=live` (see `docs/DEPLOY_RENDER.md`).
   - **Checked by** `apps/site/check.mjs`: the steps, the messages and that the terms match the API's, on desktop and phone. `node check.mjs --live` also runs it against a seeded local API: with dev sign-in (a new studio, a second try refused, the test studio, a throwaway inbox), and with Supabase sign-in, using a stand-in for Supabase's email-code endpoints whose tokens the API checks against published keys, as it does the real project's (so no real email is sent).
 
 ## Is a free trial a good idea?

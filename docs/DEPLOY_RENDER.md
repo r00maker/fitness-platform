@@ -59,7 +59,17 @@ The API serves the help centre to staff at `https://api.skedoo.io/help/` (see `d
 
 ## Taking the trial live
 
-The trial page is a preview for now (`SITE_TRIAL: preview` on `studio-site` in `render.yaml`): it says so, sends no email and makes no studio. Once email sign-in works (Supabase sending from hello@skedoo.io with the `{{ .Token }}` templates), change it to `live` in `render.yaml` and merge. The site then signs people in with Supabase and starts real trials on `api.skedoo.io`.
+The trial page is live (`SITE_TRIAL: live` on `studio-site` in `render.yaml`). It signs people in with Supabase, which emails the 6-digit code from hello@skedoo.io through Postmark, and starts real trials on `api.skedoo.io`.
+
+What's set up for that:
+- **Postmark:** the `skedoo.io` domain, with its DKIM record and `pm-bounces` Return-Path record in GoDaddy; the account is approved.
+- **Supabase SMTP:** `smtp.postmarkapp.com`, port 587, sender `Skedoo <hello@skedoo.io>`; the username and password are the Postmark server token.
+- **Supabase templates:** **Magic Link** and **Confirm signup** carry the code as `{{ .Token }}`, with no link, since the page only asks for the code.
+- **Supabase URL Configuration:** the Site URL is `https://skedoo.io`.
+
+To take it back to a preview (says so, sends nothing, makes nothing), set it to `preview` and merge.
+
+Until the studio web app has an address (`SITE_STUDIO_APP_URL`), the last step of the trial tells people to sign in to the studio app without a link to it.
 
 ## Later
 
