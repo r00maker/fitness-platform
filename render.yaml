@@ -88,10 +88,11 @@ services:
     staticPublishPath: apps/site/dist
     autoDeploy: true
     envVars:
-      # "preview" while we're testing: the trial page sends no email and makes no studio, and
-      # says so. Change to "live" once email sign-in is set up (docs/DEPLOY_RENDER.md).
+      # "live": the trial page signs people in with an emailed code (Supabase, sending through
+      # Postmark from hello@skedoo.io) and starts real trials on the API. "preview" switches it
+      # back to a labelled preview that sends nothing and makes nothing (docs/DEPLOY_RENDER.md).
       - key: SITE_TRIAL
-        value: preview
+        value: live
       - key: SITE_API_URL
         value: https://api.skedoo.io
       - key: SITE_SUPABASE_URL
