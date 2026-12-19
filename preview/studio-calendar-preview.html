@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700&family=Poppins:wght@400;700&family=Lato:wght@400;700&family=DM+Sans:wght@400;700&family=Playfair+Display:wght@400;700&family=Cormorant+Garamond:wght@500;700&display=swap">
 <style>
 /* Layout: product shell. Header (studio + role), toolbar (date, view, filters), calendar canvas; class detail slides in from the right, full screen on phones. */
@@ -33,7 +33,7 @@
   --t-private: #7c3aed;
   --shadow: 0 18px 40px -22px rgba(16, 24, 20, .35);
   --ui: "Inter", "Segoe UI", system-ui, sans-serif;
-  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --display: "Sora", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -1666,11 +1666,11 @@ body.wc-on { overflow: hidden }
 .wc-stagein { max-width: 1160px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 48px; align-items: center }
 .wc-copy { display: flex; flex-direction: column; gap: 18px; min-width: 0 }
 .wc-hello { margin: 0; color: var(--st-mute); font-size: 15px }
-.wc-h1 { margin: 0; font: 700 clamp(38px, 5.4vw, 66px)/1.02 "Space Grotesk", "Inter", system-ui, sans-serif; letter-spacing: -0.025em; text-wrap: balance; max-width: 13ch }
+.wc-h1 { margin: 0; font: 700 clamp(38px, 5.4vw, 66px)/1.02 "Sora", "Inter", system-ui, sans-serif; letter-spacing: -0.025em; text-wrap: balance; max-width: 13ch }
 .wc-sub { margin: 0; font-size: 17px; line-height: 1.55; color: var(--st-mute); max-width: 46ch }
 .wc-path { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 12px; counter-reset: wc }
 .wc-path li { counter-increment: wc; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 12px; align-items: baseline }
-.wc-path li::before { content: counter(wc); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--st-line); display: grid; place-items: center; font: 600 13px "Space Grotesk", system-ui, sans-serif; color: var(--st-cta); align-self: start }
+.wc-path li::before { content: counter(wc); grid-row: span 2; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--st-line); display: grid; place-items: center; font: 600 13px "Sora", system-ui, sans-serif; color: var(--st-cta); align-self: start }
 .wc-path b { font-weight: 600; font-size: 15.5px } .wc-path span { color: var(--st-mute); font-size: 14px }
 .wc-track { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px }
 .wc-track li { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--st-mute); position: relative; padding-top: 2px }
@@ -1692,11 +1692,11 @@ body.wc-on { overflow: hidden }
 /* The week */
 .wc-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; height: 420px; padding: 14px; border-radius: 22px; background: rgba(4, 30, 26, .45); border: 1px solid var(--st-line) }
 .wc-col { display: flex; flex-direction: column; gap: 8px; min-width: 0 }
-.wc-dow { font: 600 12px "Space Grotesk", system-ui, sans-serif; color: var(--st-mute); text-align: center }
+.wc-dow { font: 600 12px "Sora", system-ui, sans-serif; color: var(--st-mute); text-align: center }
 .wc-lane { position: relative; flex: 1; border-radius: 10px; background: repeating-linear-gradient(to bottom, transparent 0 calc(100% / 5 - 1px), var(--st-line) calc(100% / 5 - 1px) calc(100% / 5)) }
 .wc-blk { position: absolute; left: 3px; right: 3px; height: 15%; border-radius: 8px; background: var(--c); padding: 6px 7px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; color: #fff; box-shadow: 0 8px 18px -10px rgba(0, 0, 0, .6);
   animation: wc-drop 900ms cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(var(--d) + 250ms) }
-.wc-blk b { font: 600 11.5px "Space Grotesk", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.wc-blk b { font: 600 11.5px "Sora", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .wc-blk i { font-style: normal; font-size: 10.5px; opacity: .85 }
 .wc-blk.late { animation-delay: calc(var(--d) / 2 + 150ms) }
 .wc-week.still .wc-blk { animation: none }
@@ -1714,7 +1714,7 @@ body.wc-on { overflow: hidden }
 .wc-rail a.ok .wc-tick::after { content: ""; width: 7px; height: 4px; border-left: 2px solid var(--accent-fg); border-bottom: 2px solid var(--accent-fg); transform: rotate(-45deg) translate(1px, -1px) }
 .wc-form { display: flex; flex-direction: column; gap: 44px; min-width: 0; max-width: 760px }
 .wc-sec { display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 20px }
-.wc-sec h2 { margin: 0; font: 600 24px/1.2 "Space Grotesk", system-ui, sans-serif; letter-spacing: -0.01em }
+.wc-sec h2 { margin: 0; font: 600 24px/1.2 "Sora", system-ui, sans-serif; letter-spacing: -0.01em }
 .wc-lede { margin: -6px 0 0; color: var(--muted); max-width: 60ch }
 .wc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px }
 .wc-f { display: flex; flex-direction: column; gap: 5px; min-width: 0 }

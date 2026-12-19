@@ -6,6 +6,8 @@
 
 `hq-preview.html` is a separate clickable preview of HQ, our own team's dashboard (overview, studios, a studio's page with plan, support access, team invites and notes, adding a studio, the moving form as the studio sees it, the data-move workspace and the assistant with sample answers). The move workspace runs the same rules as the API's migration engine in the browser: upload a real CSV (or use the sample exports) to see it read, mapped and checked row by row. It's one hand-written file with no build step; it's published as its own artifact (the publish adds the page skeleton, so the file starts at `<title>`).
 
+**Typefaces:** headings, big numbers and the calendar's dates are set in Sora; everything else is Inter (`patch19.py` and `src/mkt.css`).
+
 ## How it's built
 
 The HTML file is both the base and the output. `inject.py` puts the feature code from `src/` into it between markers, then applies small, repeatable edits to the base code (`patch9.py` to `patch18.py`):

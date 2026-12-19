@@ -97,6 +97,9 @@ const envSchema = z
     if (env.NODE_ENV === "production" && env.AUTH_DEV_SECRET) {
       ctx.addIssue({ code: "custom", message: "AUTH_DEV_SECRET must not be set in production" });
     }
+    if (env.EMAIL_PROVIDER === "postmark" && !env.POSTMARK_TOKEN) {
+      ctx.addIssue({ code: "custom", message: "POSTMARK_TOKEN is required with EMAIL_PROVIDER=postmark (the Postmark server's API token)" });
+    }
     if (env.STRIPE_SECRET_KEY && !env.STRIPE_WEBHOOK_SECRET && env.NODE_ENV === "production") {
       ctx.addIssue({ code: "custom", message: "STRIPE_WEBHOOK_SECRET is required with STRIPE_SECRET_KEY, or paid orders never complete" });
     }

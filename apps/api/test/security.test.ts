@@ -42,6 +42,12 @@ describe("security", () => {
     expect(() => loadConfig({ ...base, AUTH_ISSUER: "https://auth.example.com", AUTH_AUDIENCE: "studio-app" })).not.toThrow();
   });
 
+  it("refuses to start with Postmark chosen but no token, so a half-done email setup fails the deploy", () => {
+    const base = { NODE_ENV: "production", DATABASE_URL: "postgres://x@localhost/db", AUTH_JWKS_URL: "https://auth.example.com/.well-known/jwks.json", AUTH_ISSUER: "https://auth.example.com", AUTH_AUDIENCE: "studio-app", EMAIL_PROVIDER: "postmark" };
+    expect(() => loadConfig(base)).toThrow(/POSTMARK_TOKEN is required/);
+    expect(loadConfig({ ...base, POSTMARK_TOKEN: "server-token" })).toMatchObject({ EMAIL_PROVIDER: "postmark", EMAIL_FROM: "Skedoo <hello@skedoo.io>" });
+  });
+
   it("on Render, uses the service's own address until PUBLIC_API_URL is set", () => {
     const base = { NODE_ENV: "production", DATABASE_URL: "postgres://x@localhost/db", AUTH_JWKS_URL: "https://auth.example.com/.well-known/jwks.json", AUTH_ISSUER: "https://auth.example.com", AUTH_AUDIENCE: "studio-app", RENDER_EXTERNAL_URL: "https://studio-api.onrender.com" };
     expect(loadConfig(base).PUBLIC_API_URL).toBe("https://studio-api.onrender.com");

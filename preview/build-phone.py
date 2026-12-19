@@ -16,10 +16,10 @@ payload = json.dumps(doc).replace("</", "<\\/")
 page = r"""<title>Studio on Phones</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;600;700&display=swap">
 <style>
 /* Layout: a row of phones on a soft table; on a phone, one at a time with tabs. */
-:root { --bg: #eef1ee; --ink: #16201c; --muted: #56635d; --line: #d5ddd8; --accent: #0c6156; --accent-fg: #fff; --body: "Inter", system-ui, sans-serif; --display: "Space Grotesk", "Inter", system-ui, sans-serif; --shell: #101614; }
+:root { --bg: #eef1ee; --ink: #16201c; --muted: #56635d; --line: #d5ddd8; --accent: #0c6156; --accent-fg: #fff; --body: "Inter", system-ui, sans-serif; --display: "Sora", "Inter", system-ui, sans-serif; --shell: #101614; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0d1311; --ink: #e4ebe8; --muted: #97a59f; --line: #26312d; --accent: #4fc2ad; --accent-fg: #0b1512; --shell: #000; color-scheme: dark } }
 :root[data-theme="dark"] { --bg: #0d1311; --ink: #e4ebe8; --muted: #97a59f; --line: #26312d; --accent: #4fc2ad; --accent-fg: #0b1512; --shell: #000; color-scheme: dark }
 * { box-sizing: border-box }

@@ -60,6 +60,7 @@ When the 14 days are up, the studio is **read-only**: it can be looked at, but n
   - **Locally:** with `SITE_API_URL` alone (e.g. `http://localhost:3000`), it uses the API's dev sign-in, and the code is 000000.
   - **With neither:** it's a preview that says so, sends nothing and makes nothing.
   - **`SITE_TRIAL=preview`** keeps it a preview even with the settings filled in. skedoo.io runs with `SITE_TRIAL=live` (see `docs/DEPLOY_RENDER.md`).
+  - **Removing a trial** (for testing): `node dist/scripts/remove-trial.mjs <email> [--yes]` in the API's container (see `docs/DEPLOY_RENDER.md`). Only unconverted trials; tested in `apps/api/test/trial.test.ts`.
   - **Checked by** `apps/site/check.mjs`: the steps, the messages and that the terms match the API's, on desktop and phone. `node check.mjs --live` also runs it against a seeded local API: with dev sign-in (a new studio, a second try refused, the test studio, a throwaway inbox), and with Supabase sign-in, using a stand-in for Supabase's email-code endpoints whose tokens the API checks against published keys, as it does the real project's (so no real email is sent).
 
 ## Is a free trial a good idea?
