@@ -23,9 +23,14 @@ export interface WhatsappProvider { send(db: DbOrTx, orgId: string, msg: { to: s
 export const consoleEmail: EmailProvider = { async send(m) { console.log(`[email] to=${m.to} subject="${m.subject}"`); } };
 export const consolePush: PushProvider = { async send(m) { console.log(`[push] tokens=${m.tokens.length} title="${m.title}"`); } };
 
+/** Made-up addresses (sample people, tests): reserved domains that never receive email. */
+export const isReservedEmail = (to: string) => /@(?:[^@]+\.)?(?:example\.(?:com|net|org)|[^@]+\.(?:test|example|invalid|localhost))$/i.test(to.trim());
+
 export function postmarkEmail(token: string, from: string): EmailProvider {
   return {
     async send(m) {
+      // Never send to made-up addresses: they'd bounce and count against the sender.
+      if (isReservedEmail(m.to)) return;
       const res = await fetch("https://api.postmarkapp.com/email", {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json", "X-Postmark-Server-Token": token },

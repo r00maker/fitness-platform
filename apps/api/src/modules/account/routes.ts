@@ -32,7 +32,7 @@ export async function accountRoutes(app: FastifyInstance) {
     }
     if (!sub) throw unauthorized();
     const rows = await db
-      .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, role: memberships.role })
+      .select({ id: organizations.id, name: organizations.name, slug: organizations.slug, role: memberships.role, sample: organizations.isSample })
       .from(memberships)
       .innerJoin(organizations, eq(organizations.id, memberships.orgId))
       .where(and(eq(memberships.userId, sub), eq(memberships.active, true)))

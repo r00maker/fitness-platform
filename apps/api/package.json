@@ -18,7 +18,8 @@
     "platform:staff": "tsx --env-file=.env src/scripts/platform-staff.ts",
     "trial:remove": "tsx --env-file=.env src/scripts/remove-trial.ts",
     "studio:create": "tsx --env-file=.env src/scripts/create-studio.ts",
-    "account:email": "tsx --env-file=.env src/scripts/change-email.ts"
+    "account:email": "tsx --env-file=.env src/scripts/change-email.ts",
+    "studio:sample": "tsx --env-file=.env src/scripts/sample-studio.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

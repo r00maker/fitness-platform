@@ -9,7 +9,7 @@ import { auth } from "./auth";
 
 export type StaffRole = "owner" | "admin" | "front_desk" | "instructor";
 export const STAFF_ROLES: StaffRole[] = ["owner", "admin", "front_desk", "instructor"];
-export interface StudioChoice { id: string; name: string; slug: string | null; role: StaffRole }
+export interface StudioChoice { id: string; name: string; slug: string | null; role: StaffRole; sample?: boolean }
 export interface Trial { onTrial: boolean; state?: "active" | "ended"; kind?: "new" | "existing"; plan?: string; daysLeft?: number; message?: string; notIncluded?: string[] }
 
 interface Ctx {
@@ -46,7 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       if (!(await auth.token())) { setSignedIn(false); setStudios([]); return; }
-      const mine = await api<{ firstName: string | null; studios: { id: string; name: string; slug: string | null; role: string }[] }>("GET", "/me/studios", undefined, { studio: null });
+      const mine = await api<{ firstName: string | null; studios: { id: string; name: string; slug: string | null; role: string; sample?: boolean }[] }>("GET", "/me/studios", undefined, { studio: null });
       const staff = mine.studios.filter((s): s is StudioChoice => (STAFF_ROLES as string[]).includes(s.role));
       setSignedIn(true);
       setEmail(await auth.email());

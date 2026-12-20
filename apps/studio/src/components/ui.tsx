@@ -66,12 +66,13 @@ export function Layout({ children }: { children: ReactNode }) {
         <button type="button" className="iconbtn" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" /></button>
         <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
         <b>{studio.name}</b>
+        {studio.sample && <span className="tag warn" style={{ marginLeft: "auto" }}>Sample data</span>}
       </div>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <nav className={`side ${open ? "open" : ""}`} aria-label="Main">
         <Link to="/" className="brand" style={{ textDecoration: "none", color: "inherit" }}>
           <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
-          <span><b>{studio.name}</b><small>{ROLE_LABEL[studio.role]}</small></span>
+          <span><b>{studio.name}</b><small>{ROLE_LABEL[studio.role]}{studio.sample ? " · Sample data" : ""}</small></span>
         </Link>
         <div className="navgrp">
           <h3>Day to day</h3>
@@ -85,7 +86,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="sidefoot">
           {studios.length > 1 && (
             <label className="field" style={{ fontSize: 12 }}>Studio
-              <select value={studio.id} onChange={(e) => choose(e.target.value)}>{studios.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+              <select value={studio.id} onChange={(e) => choose(e.target.value)}>{studios.map((s) => <option key={s.id} value={s.id}>{s.name}{s.sample ? " (sample data)" : ""}</option>)}</select>
             </label>
           )}
           <span className="muted" style={{ overflowWrap: "anywhere" }}>{email}</span>

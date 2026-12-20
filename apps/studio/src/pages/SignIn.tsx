@@ -63,7 +63,7 @@ export function ChooseStudio() {
               {studios.map((s) => (
                 <button key={s.id} type="button" className="choice" onClick={() => choose(s.id)}>
                   <span className="mark" aria-hidden="true">{s.name.slice(0, 1)}</span>
-                  <span><b>{s.name}</b><span className="muted">{{ owner: "Owner", admin: "Admin", front_desk: "Front of House", instructor: "Instructor" }[s.role]}</span></span>
+                  <span><b>{s.name}</b><span className="muted">{{ owner: "Owner", admin: "Admin", front_desk: "Front of House", instructor: "Instructor" }[s.role]}{s.sample ? " · Sample data: nothing is sent from it" : ""}</span></span>
                 </button>
               ))}
             </div>
