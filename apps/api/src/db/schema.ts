@@ -282,6 +282,8 @@ export const organizations = pgTable("organizations", {
    * was on one: "new" (a real studio, with limits) or "existing" (a test studio with sample data).
    */
   trialKind: text("trial_kind").$type<"new" | "existing">(),
+  /** A studio of sample data to look around in (sample-studio.ts): nothing is ever sent to anyone. */
+  isSample: boolean("is_sample").notNull().default(false),
   trialStartedAt: ts("trial_started_at"),
   trialEndsAt: ts("trial_ends_at"),
   /** When they started paying (or our team converted it); the limits lift then. */

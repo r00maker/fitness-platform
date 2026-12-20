@@ -288,6 +288,13 @@
       "when": 1797785721003,
       "tag": "0040_auth_subject",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797788145721,
+      "tag": "0041_sample_studio",
+      "breakpoints": true
     }
   ]
 }

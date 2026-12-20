@@ -121,6 +121,23 @@ The owner then signs in at **app.skedoo.io** with that email and the emailed 6-d
 
 **Wrong email?** If the owner hasn't signed in yet, correct it with `node dist/scripts/change-email.mjs wrong@example.com right@example.com` in the same Shell. It shows what it would change; add `--yes` to change it. Once someone has signed in, the email is theirs to change, and the command refuses.
 
+## A sample studio to look around in
+
+Someone with an account (an owner already set up, for example) can get a **sample studio** beside their own:
+- three weeks of classes, from a week ago to two weeks ahead;
+- 3 instructors, and 12 clients with bookings;
+- packages.
+
+It's marked as sample data (`organizations.is_sample`), so nothing is ever sent from it: no emails and no WhatsApp. Its booking page is off. The made-up people have `@example.com` addresses, and the email sender never sends to made-up addresses anyway.
+
+In **studio-api → Shell**:
+```bash
+node dist/scripts/sample-studio.mjs owner@example.com
+```
+It says what it would add; add `--yes` to add it. In the studio app it appears in the studio menu, marked **Sample data**.
+
+To remove it, with everything in it, run the same command with `--remove` (then `--yes`). It never touches a real studio.
+
 ## Removing a trial (for testing)
 
 Each sign-up on the trial page makes a real studio. To remove one, for example your own test, so the same email can start a trial again:
