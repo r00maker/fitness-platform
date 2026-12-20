@@ -103,6 +103,22 @@ Booking confirmations, reminders, receipts and studios' news go out through Post
 
 The token is a secret, so it's set in Render, not in the file: **Env Groups → studio-api-settings → Add Environment Variable**, `POSTMARK_TOKEN` = the Postmark server's API token (Postmark → Servers → your server → API Tokens). Add it **before** merging a change that sets `EMAIL_PROVIDER: postmark`: without the token, the API and the worker refuse to start, and Render keeps the version before running.
 
+## Setting up a studio (yours, or one we set up with a studio)
+
+With trials off, our team sets studios up. Until HQ has its own screens, it's one command in Render's Shell:
+
+1. In Render, open **studio-api → Shell**.
+2. Run this, with the studio's and owner's details:
+   ```bash
+   node dist/scripts/create-studio.mjs --studio "Studio name" --email owner@example.com --first First --last Last --location "First location"
+   ```
+   It says what it would set up and changes nothing.
+3. Run it again with `--yes` at the end.
+
+The studio is ready to use straight away (not the welcome form), on **Signature** unless `--plan essentials` or `--plan growth` is given. `--app` adds the branded client app, and `--hq` also adds the owner to our team for HQ.
+
+The owner then signs in at **app.skedoo.io** with that email and the emailed 6-digit code. Their account is linked to their sign-in on that first sign-in (see `apps/api/src/lib/identity.ts`).
+
 ## Removing a trial (for testing)
 
 Each sign-up on the trial page makes a real studio. To remove one, for example your own test, so the same email can start a trial again:

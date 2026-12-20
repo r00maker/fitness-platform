@@ -2,6 +2,7 @@
  * The free trial: starting one (anyone signed in, once), what the studio sees, asking to start a
  * plan, and what our team can do (extend, end, convert).
  */
+import { resolveUserId } from "../../lib/identity.js";
 import type { FastifyInstance } from "fastify";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
@@ -44,7 +45,7 @@ export async function trialRoutes(app: FastifyInstance) {
     } catch {
       throw unauthorized();
     }
-    const sub = payload.sub;
+    const sub = await resolveUserId(app.db, payload);
     const email = typeof payload.email === "string" ? payload.email.trim().toLowerCase() : undefined;
     if (!sub) throw unauthorized();
     const input = parse(startTrial, req.body);

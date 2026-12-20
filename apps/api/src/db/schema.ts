@@ -317,6 +317,12 @@ export const users = pgTable(
     photoUrl: text("photo_url"),
     /** Light/dark colours, kept on the account so web and mobile match. */
     theme: themeEnum("theme").notNull().default("system"),
+    /**
+     * The sign-in provider's id for this person, when it isn't the same as ours: accounts made
+     * before the person first signed in (an owner set up by our team, staff a studio added, a
+     * client added at the desk). Linked on their first sign-in with that confirmed email.
+     */
+    authSubject: uuid("auth_subject").unique(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

@@ -6,6 +6,7 @@
  *                       be run and tested without the real sign-in provider. It doesn't exist when
  *                       a real provider is configured (AUTH_JWKS_URL) or in production.
  */
+import { resolveUserId } from "../../lib/identity.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -25,7 +26,7 @@ export async function accountRoutes(app: FastifyInstance) {
     if (!header?.startsWith("Bearer ")) throw unauthorized();
     let sub: string | undefined;
     try {
-      sub = (await app.verifyToken(header.slice(7))).sub;
+      sub = await resolveUserId(db, await app.verifyToken(header.slice(7)));
     } catch {
       throw unauthorized();
     }

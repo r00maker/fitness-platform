@@ -9,6 +9,7 @@
  *    the studio's own audit log, visible to the studio, and endable by them.
  *  - Every change we make is in the studio's audit log, with our staff member as the actor.
  */
+import { resolveUserId } from "../../lib/identity.js";
 import { uniqueSlug } from "../booking-page/routes.js";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -72,7 +73,7 @@ export async function platformRoutes(app: FastifyInstance) {
     if (!header?.startsWith("Bearer ")) throw unauthorized();
     let sub: string | undefined;
     try {
-      sub = (await app.verifyToken(header.slice(7))).sub;
+      sub = await resolveUserId(db, await app.verifyToken(header.slice(7)));
     } catch {
       throw unauthorized();
     }
