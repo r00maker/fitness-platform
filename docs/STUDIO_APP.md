@@ -9,7 +9,7 @@ Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React
 | Address | What |
 |---|---|
 | (any, signed out) | **Sign in:** email, then the 6-digit code (Supabase in production; locally the code is 000000). |
-| (signed in, no studio chosen) | **Which studio**, for people on more than one team. Someone who's only a client is told to use the studio's app; someone on no team is told to ask the owner or start a free trial. |
+| (signed in, no studio chosen) | **Which studio**, for people on more than one team. Someone who's only a client is told to use the studio's app; someone on no team is told to ask their owner for an invitation, or to book a walkthrough if they're new to Skedoo. |
 | `/` | **Home** (instructors: **My day**). Today (people booked, how full, up next), today's classes with what needs doing, needs attention, the week ahead, and how it's going. On phones, what needs attention comes straight after Today. |
 | `/schedule` | **Schedule** (instructors: **My schedule**, their own classes only). Day, week and month, location and instructor filters, and Show cancelled. Computers get seven columns for the week and the month grid with each class's time and teacher; phones get the week as a list and the month as a grid of days with dots and the chosen day's classes. The view, date and filters are in the address. |
 | `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. |

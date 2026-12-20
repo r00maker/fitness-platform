@@ -5,6 +5,7 @@ import { SignJWT } from "jose";
 import { classSessions, memberships, notifications, organizations, users } from "../src/db/schema.js";
 import { notify } from "../src/modules/notifications/outbox.js";
 import { planTrialRemoval, removeTrials } from "../src/modules/trial/remove.js";
+import { setTeamMailer } from "../src/modules/contact/routes.js";
 import { app, caller, config, db, hqStaff, pool, reset } from "./helpers.js";
 
 beforeEach(reset);
@@ -170,5 +171,47 @@ describe("removing a trial (our staff, for testing)", () => {
     expect(await db.select().from(users).where(eq(users.id, other.id))).toHaveLength(1);
 
     expect(await planTrialRemoval(db, "nobody@studio.sg")).toMatchObject({ found: false, trials: [] });
+  });
+});
+
+describe("with free trials switched off (TRIALS=off), and walkthrough requests", () => {
+  it("refuses new trials and says what to do instead; the website is told they're off", async () => {
+    const was = config.TRIALS;
+    (config as { TRIALS: string }).TRIALS = "off";
+    try {
+      expect((await app.inject({ method: "GET", url: "/v1/public/trial" })).json()).toMatchObject({ offered: false });
+      const r = await (await newcomer()).post(body());
+      expect(r.statusCode).toBe(410);
+      expect(r.json().error).toMatchObject({ code: "trials_off", message: expect.stringMatching(/walkthrough/) });
+    } finally {
+      (config as { TRIALS: string }).TRIALS = was;
+    }
+    expect((await app.inject({ method: "GET", url: "/v1/public/trial" })).json()).toMatchObject({ offered: true });
+  });
+
+  it("emails a walkthrough request to our team, with Reply-To the person; checks the details; ignores bots", async () => {
+    const sent: { to: string; subject: string; text: string; replyTo?: string }[] = [];
+    setTeamMailer(() => ({ send: async (m) => void sent.push(m) }));
+    try {
+      const post = (payload: object) => app.inject({ method: "POST", url: "/v1/public/walkthrough", payload });
+      const ok = await post({ name: "Olivia Tan", studio: "Breathe Pilates", email: "Olivia@Breathe.SG", locations: "2 or 3", current: "Mindbody" });
+      expect(ok.statusCode).toBe(204);
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ to: config.TEAM_EMAIL, replyTo: "olivia@breathe.sg", subject: "Walkthrough request: Breathe Pilates" });
+      expect(sent[0]!.text).toMatch(/Olivia Tan from Breathe Pilates/);
+      expect(sent[0]!.text).toMatch(/Uses today: Mindbody/);
+      // Missing details are explained, and nothing is sent.
+      const bad = await post({ name: "", studio: "X", email: "not-an-email" });
+      expect(bad.statusCode).toBe(400);
+      expect(sent).toHaveLength(1);
+      // A bot that fills the hidden field gets a thank-you and nothing is sent.
+      expect((await post({ name: "Bot", studio: "Spam", email: "bot@spam.test", website: "http://spam" })).statusCode).toBe(204);
+      expect(sent).toHaveLength(1);
+      // If the email can't go, the person is told to try again.
+      setTeamMailer(() => ({ send: async () => { throw new Error("down"); } }));
+      expect((await post({ name: "Ana", studio: "Flow", email: "ana@flow.sg" })).json().error).toMatchObject({ code: "not_sent" });
+    } finally {
+      setTeamMailer(null);
+    }
   });
 });

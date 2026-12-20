@@ -39,6 +39,10 @@ envVarGroups:
       # worker refuse to start, and Render keeps the version before running.
       - key: EMAIL_PROVIDER
         value: postmark
+      # Free trials are off: the API refuses new ones. The website's "Book a walkthrough" form
+      # emails TEAM_EMAIL instead (hello@skedoo.io by default). "on" brings trials back.
+      - key: TRIALS
+        value: "off"
       - key: EMAIL_FROM
         value: Skedoo <hello@skedoo.io>
       - key: PUBLIC_API_URL
@@ -103,11 +107,12 @@ services:
       # Delete this and the X-Robots-Tag header above to open the site (docs/DEPLOY_RENDER.md).
       - key: SITE_PASSWORD_SHA256
         value: c8ef312ab1e59b983afc635a2ebd06e6f9e8ebcead2a1e326d0732b93202add4
-      # "live": the trial page signs people in with an emailed code (Supabase, sending through
-      # Postmark from hello@skedoo.io) and starts real trials on the API. "preview" switches it
-      # back to a labelled preview that sends nothing and makes nothing (docs/DEPLOY_RENDER.md).
+      # "off": no free trials on the site. Every "Start free trial" becomes "Book a walkthrough"
+      # (the home page's form, which the API emails to our team), and trial.html leads there.
+      # "live" brings the trial page back (it needs TRIALS "on" for the API too); "preview" shows
+      # it as a labelled preview that sends nothing (docs/DEPLOY_RENDER.md).
       - key: SITE_TRIAL
-        value: live
+        value: "off"
       - key: SITE_API_URL
         value: https://api.skedoo.io
       - key: SITE_SUPABASE_URL

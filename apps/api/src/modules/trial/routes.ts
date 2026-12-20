@@ -8,7 +8,7 @@ import { DateTime } from "luxon";
 import { platformTrialAction, startPlanRequest, startTrial, TRIAL_DAYS, TRIAL_TERMS, TRIAL_TERMS_VERSION, schemas } from "@studio/shared";
 import { locations, memberships, organizations, users } from "../../db/schema.js";
 import { audit } from "../../lib/audit.js";
-import { badRequest, conflict, forbidden, unauthorized } from "../../lib/errors.js";
+import { AppError, badRequest, conflict, forbidden, unauthorized } from "../../lib/errors.js";
 import { Flags } from "../../lib/flags.js";
 import { inTx } from "../../lib/route.js";
 import { parse } from "../../lib/validate.js";
@@ -27,13 +27,15 @@ export async function trialRoutes(app: FastifyInstance) {
   const { db } = app;
 
   /** The trial's terms, for the sign-up page. */
-  app.get("/public/trial", { config: { public: true } }, async () => ({ days: TRIAL_DAYS, terms: TRIAL_TERMS, termsVersion: TRIAL_TERMS_VERSION }));
+  app.get("/public/trial", { config: { public: true } }, async () => ({ offered: app.config.TRIALS === "on", days: TRIAL_DAYS, terms: TRIAL_TERMS, termsVersion: TRIAL_TERMS_VERSION }));
 
   /**
    * Start a trial. The person signs in first (their email confirmed); they become the owner of a
    * new studio on the plan they chose. One trial per person, and not for studios already with us.
    */
   app.post("/trials", { config: { public: true, rateLimit: { max: app.config.NODE_ENV === "test" ? 1000 : 5, timeWindow: "1 hour" } } }, async (req, reply) => {
+    // Switched off (TRIALS=off): no new trials. Studios that already have one carry on as before.
+    if (app.config.TRIALS === "off") throw new AppError(410, "trials_off", "We're not offering free trials right now. Book a walkthrough on skedoo.io and we'll set your studio up with you.");
     const header = req.headers.authorization;
     if (!header?.startsWith("Bearer ")) throw unauthorized();
     let payload: Awaited<ReturnType<typeof app.verifyToken>>;

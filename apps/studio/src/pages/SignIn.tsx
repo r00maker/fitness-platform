@@ -74,7 +74,7 @@ export function ChooseStudio() {
             <Notice kind="info">
               {clientOnly
                 ? `${email ?? "This email"} is a client's account, so it books in the studio's app rather than here.`
-                : `${email ?? "This email"} isn't on a studio's team yet. Ask the studio's owner to invite you, or start a free trial on skedoo.io.`}
+                : `${email ?? "This email"} isn't on a studio's team yet. Ask your studio's owner to invite you. New to Skedoo? Book a walkthrough on skedoo.io and we'll set your studio up with you.`}
             </Notice>
           </>
         )}

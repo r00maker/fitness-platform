@@ -52,3 +52,17 @@ export const platformTrialAction = z.discriminatedUnion("action", [
   z.object({ action: z.literal("end") }),
   z.object({ action: z.literal("convert") }),
 ]);
+
+/** A request for a walkthrough from the website (the "Book a walkthrough" form). Emailed to our team. */
+export const WALKTHROUGH_LOCATIONS = ["1", "2 or 3", "4 or more"] as const;
+export const walkthroughRequest = z.object({
+  name: plainText(80),
+  studio: plainText(120),
+  email: z.string().trim().toLowerCase().email({ message: "Check your email address: it should look like name@studio.com." }).max(200),
+  phone: z.string().trim().max(30).optional(),
+  locations: z.enum(WALKTHROUGH_LOCATIONS).optional(),
+  current: z.string().trim().max(60).optional(),
+  message: z.string().trim().max(1000).optional(),
+  /** Left empty by people; filled in by bots that fill in every field. */
+  website: z.string().max(200).optional(),
+});
