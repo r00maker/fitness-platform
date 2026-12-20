@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { api } from "../lib/api";
+import { ROLE_LABEL, useSession } from "../lib/session";
+
+export function Notice({ kind = "info", title, children }: { kind?: "info" | "ok" | "warn" | "error"; title?: string; children?: ReactNode }) {
+  return (
+    <div className={`notice ${kind}`} role={kind === "error" ? "alert" : "status"}>
+      {title && <b>{title}</b>}
+      {children && <span>{children}</span>}
+    </div>
+  );
+}
+
+/** Initials on a colour picked from the name, so the same person always looks the same. */
+export function Avatar({ name, size }: { name: string; size?: "xs" }) {
+  const h = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
+  return <span className={`av ${size ?? ""}`} style={{ ["--h" as string]: h }} aria-hidden="true">{initials}</span>;
+}
+
+/** A short message at the bottom of the screen. */
+export function useToast() {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => { if (!text) return; const t = setTimeout(() => setText(null), 3500); return () => clearTimeout(t); }, [text]);
+  const node = text ? <div className="toast" role="status">{text}</div> : null;
+  return [node, useCallback((t: string) => setText(t), [])] as const;
+}
+
+const I = {
+  home: <path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z" />,
+  cal: <><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M9 3.5v4M15 3.5v4" /></>,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
+};
+export const Icon = ({ name }: { name: keyof typeof I }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[name]}</svg>;
+
+/** The trial's state, on every page while a studio is on a free trial. */
+function TrialBar() {
+  const { trial } = useSession();
+  if (!trial?.onTrial) return null;
+  const ended = trial.state === "ended";
+  return (
+    <div className={`trialbar ${ended ? "ended" : ""}`} role="status">
+      <span><b>{trial.message ?? (ended ? "Your free trial has ended." : `${trial.daysLeft} days left in your free trial.`)}</b>{trial.notIncluded?.length ? <span className="muted"> Not included in the trial: {trial.notIncluded.map((x) => (/^[A-Z][a-z]*(\s|$)/.test(x) ? x[0]!.toLowerCase() + x.slice(1) : x)).join(", ")}.</span> : null}</span>
+    </div>
+  );
+}
+
+/** The menu (left on computers, behind a button on phones), the trial bar, and the page. */
+export function Layout({ children }: { children: ReactNode }) {
+  const { studio, studios, choose, signOut, email } = useSession();
+  const [open, setOpen] = useState(false);
+  const where = useLocation();
+  useEffect(() => setOpen(false), [where.pathname]);
+  if (!studio) return null;
+  const inst = studio.role === "instructor";
+  const nav = [
+    { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
+    { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
+  ];
+  return (
+    <div className="app">
+      <a className="skip" href="#main">Skip to content</a>
+      <div className="topbar">
+        <button type="button" className="iconbtn" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(true)}><Icon name="menu" /></button>
+        <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
+        <b>{studio.name}</b>
+      </div>
+      {open && <div className="scrim" onClick={() => setOpen(false)} />}
+      <nav className={`side ${open ? "open" : ""}`} aria-label="Main">
+        <Link to="/" className="brand" style={{ textDecoration: "none", color: "inherit" }}>
+          <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
+          <span><b>{studio.name}</b><small>{ROLE_LABEL[studio.role]}</small></span>
+        </Link>
+        <div className="navgrp">
+          <h3>Day to day</h3>
+          {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>)}
+        </div>
+        <div className="navgrp">
+          <h3>Help</h3>
+          <button type="button" className="navitem" style={{ background: "none", textAlign: "left" }} onClick={() => void openHelp()} aria-label="Help centre (opens in a new tab)"><Icon name="book" />Help centre</button>
+        </div>
+        <p className="muted" style={{ padding: "0 10px", fontSize: 12.5 }}>More pages are on their way: clients, sales and setup.</p>
+        <div className="sidefoot">
+          {studios.length > 1 && (
+            <label className="field" style={{ fontSize: 12 }}>Studio
+              <select value={studio.id} onChange={(e) => choose(e.target.value)}>{studios.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+            </label>
+          )}
+          <span className="muted" style={{ overflowWrap: "anywhere" }}>{email}</span>
+          <button type="button" className="btn" onClick={() => void signOut()}>Sign out</button>
+        </div>
+      </nav>
+      <main id="main" className="main">
+        <TrialBar />
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/**
+ * The help centre is private to signed-in staff: the API gives a signed 12-hour link (GET /help/link).
+ * The tab opens straight away (so the browser doesn't block it), then goes to the link.
+ */
+async function openHelp() {
+  const tab = window.open("", "_blank");
+  try {
+    const { url } = await api<{ url: string }>("GET", "/help/link");
+    if (tab) { tab.opener = null; tab.location.href = url; } else window.location.href = url;
+  } catch {
+    tab?.close();
+    alert("The help centre didn't open. Please try again.");
+  }
+}

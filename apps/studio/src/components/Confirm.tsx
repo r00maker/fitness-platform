@@ -1,0 +1,41 @@
+import { useCallback, useState } from "react";
+import { ApiError, type Flag } from "../lib/api";
+
+/**
+ * The API asks before anything unusual ("This class hasn't started yet. Mark everyone anyway?").
+ * `run` tries an action; if the API asks, the question shows with Yes and No, and Yes sends the
+ * same action again with those questions acknowledged.
+ */
+export function useConfirm() {
+  const [ask, setAsk] = useState<{ flags: Flag[]; retry: (ack: string[]) => Promise<void> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (action: (ack: string[]) => Promise<unknown>, done?: () => void) => {
+    setError(null);
+    const attempt = async (ack: string[]) => {
+      setBusy(true);
+      try {
+        await action(ack);
+        setAsk(null);
+        done?.();
+      } catch (e) {
+        if (e instanceof ApiError && e.needsConfirmation && e.details.flags?.length) setAsk({ flags: e.details.flags, retry: (more) => attempt([...ack, ...more]) });
+        else { setAsk(null); setError((e as Error).message); }
+      } finally {
+        setBusy(false);
+      }
+    };
+    await attempt([]);
+  }, []);
+  const node = ask ? (
+    <div className="notice warn" role="alertdialog" aria-labelledby="cfT" aria-describedby="cfD">
+      <b id="cfT">{ask.flags[0]?.title ?? "Please check"}</b>
+      <span id="cfD">{ask.flags.map((f) => <span key={f.code} style={{ display: "block" }}>{f.message}</span>)}</span>
+      <span className="row" style={{ marginTop: 6 }}>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void ask.retry(ask.flags.map((f) => f.code))}>Yes, go ahead</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>No</button>
+      </span>
+    </div>
+  ) : error ? <div className="notice error" role="alert">{error}</div> : null;
+  return { run, node, busy };
+}

@@ -15,9 +15,18 @@ const fileEnv = existsSync(new URL("./.env", import.meta.url))
   : {};
 const env = (k) => (process.env[k] ?? fileEnv[k] ?? "").trim();
 // SITE_TRIAL=preview keeps the trial page a preview (nothing sent, nothing made) even with the
-// settings filled in; anything else (or unset) uses them.
+// settings filled in; "off" takes free trials off the site (every "Start free trial" becomes
+// "Book a walkthrough", and trial.html sends people to the walkthrough form); anything else (or
+// unset) uses the settings.
 const trialMode = env("SITE_TRIAL").toLowerCase();
-if (trialMode && !["preview", "live"].includes(trialMode)) throw new Error('SITE_TRIAL should be "preview" or "live".');
+if (trialMode && !["preview", "live", "off"].includes(trialMode)) throw new Error('SITE_TRIAL should be "preview", "live" or "off".');
+const trialsOn = trialMode !== "off";
+/** Keeps the trial or no-trial version of each marked part: <!-- if trial -->…<!-- else -->…<!-- end -->. */
+const branch = (html) => html
+  .replace(/<!-- if trial -->([\s\S]*?)(?:<!-- else -->([\s\S]*?))?<!-- end -->/g, (_, on, off = "") => (trialsOn ? on : off))
+  .replace("/*trials*/true", String(trialsOn));
+// Walkthrough requests (the home page's form) go to the API, which emails our team.
+const walkthroughEndpoint = env("SITE_API_URL") ? `${env("SITE_API_URL").replace(/\/$/, "")}/v1/public/walkthrough` : "";
 const trialConf = trialMode === "preview"
   ? { api: "", supabaseUrl: "", supabaseKey: "", studioApp: "" }
   : { api: env("SITE_API_URL"), supabaseUrl: env("SITE_SUPABASE_URL"), supabaseKey: env("SITE_SUPABASE_KEY"), studioApp: env("SITE_STUDIO_APP_URL") };
@@ -65,13 +74,13 @@ function parts(name) {
   const [head, body] = src.split("<!-- BODY -->");
   if (!body) throw new Error(`src/pages/${name}.html needs a <!-- BODY --> marker between its head part and its content.`);
   if (!/<title>[^<]+<\/title>/.test(head)) throw new Error(`src/pages/${name}.html needs a <title>.`);
-  const nav = header.replace(`data-page="${name}"`, `data-page="${name}" aria-current="page"`);
-  const content = fillTrial(body.trim().replace("{{close}}", close.trim()));
+  const nav = branch(header).replace(`data-page="${name}"`, `data-page="${name}" aria-current="page"`);
+  const content = branch(fillTrial(body.trim().replace("{{close}}", close.trim()))).replace('data-endpoint=""', `data-endpoint="${attr(walkthroughEndpoint)}"`);
   // Title first: the artifact host reads the title from the top of the file.
   const title = head.match(/<title>[^<]+<\/title>/)[0];
   return {
     head: `${title}\n${gate ? `${gate}\n` : ""}${shared}\n${head.replace(title, "").trim()}`,
-    body: `${nav.trim()}\n<script>\n${js.trim()}\n</script>\n${content}\n${footer.trim()}`,
+    body: `${nav.trim()}\n<script>\n${js.trim()}\n</script>\n${content}\n${branch(footer).trim()}`,
   };
 }
 const full = ({ head, body }) => `<!doctype html>
@@ -88,10 +97,13 @@ ${body}
 `;
 
 mkdirSync(new URL(process.env.RENDER ? "./dist/" : "./dist/artifact/", import.meta.url), { recursive: true });
-console.log(`free trial: ${trialConf.api && trialConf.supabaseKey ? `live (API ${trialConf.api}, Supabase ${trialConf.supabaseUrl})` : trialConf.api ? `local (API ${trialConf.api}, dev sign-in)` : (trialMode === "preview" ? "preview (SITE_TRIAL=preview)" : "preview (set SITE_API_URL and the Supabase settings to switch it on)")}`);
+console.log(`free trial: ${!trialsOn ? "off (SITE_TRIAL=off): walkthroughs instead" : trialConf.api && trialConf.supabaseKey ? `live (API ${trialConf.api}, Supabase ${trialConf.supabaseUrl})` : trialConf.api ? `local (API ${trialConf.api}, dev sign-in)` : (trialMode === "preview" ? "preview (SITE_TRIAL=preview)" : "preview (set SITE_API_URL and the Supabase settings to switch it on)")}`);
 for (const name of PAGES) {
   const p = parts(name);
-  const html = full(p);
+  // Trials off: old links to the trial page go to the walkthrough form instead.
+  const html = name === "trial" && !trialsOn
+    ? `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0; url=index.html#walkthrough"><title>Book a walkthrough · Skedoo</title></head><body><p><a href="index.html#walkthrough">Book a walkthrough</a></p></body></html>\n`
+    : full(p);
   writeFileSync(new URL(`./dist/${name}.html`, import.meta.url), html);
   // The artifact copy is for the claude.ai preview; a real host (Render sets RENDER) doesn't need it.
   if (!process.env.RENDER) writeFileSync(new URL(`./dist/artifact/${name}.html`, import.meta.url), name === "index" ? `${p.head}\n${p.body}\n` : html);

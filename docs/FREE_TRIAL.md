@@ -1,5 +1,13 @@
 # The 14-day free trial
 
+> **Switched off for now.** Studios don't start trials from the website: they book a walkthrough, and our team sets their studio up in HQ and invites the owner.
+>
+> - `TRIALS: off` (API) refuses new trials with "We're not offering free trials right now. Book a walkthrough…". Any studio that already has a trial carries on as described below.
+> - `SITE_TRIAL: off` (site) turns every "Start free trial" into **Book a walkthrough**, makes each plan's button **Talk to us about …**, and sends old links to `trial.html` to the walkthrough form.
+> - The form posts to `POST /v1/public/walkthrough`, which emails `TEAM_EMAIL` (hello@skedoo.io) with Reply-To set to the person. Bots that fill its hidden field get a thank-you and nothing is sent.
+> - Everything below still works. Setting both back to `on` / `live` in `render.yaml` brings trials back.
+> - Checked by `apps/site/trialoffcheck.mjs` and `apps/api/test/trial.test.ts`.
+
 ## What it is
 
 The trial lasts 14 days, needs no card and has nothing to cancel. It's for trying the app, not for running a studio. A studio chooses the plan to try (Essentials, Growth or Signature) and which kind of trial it is.

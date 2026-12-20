@@ -10,6 +10,8 @@ export interface EmailMessage {
   html?: string;
   /** Marketing emails: the one-click unsubscribe address (List-Unsubscribe), and sent on the bulk stream. */
   unsubscribeUrl?: string;
+  /** Where a reply goes (for example the person who asked for a walkthrough). */
+  replyTo?: string;
 }
 export interface PushMessage { tokens: string[]; title: string; body: string; data?: Record<string, unknown> }
 export interface EmailProvider { send(msg: EmailMessage): Promise<void> }
@@ -33,6 +35,7 @@ export function postmarkEmail(token: string, from: string): EmailProvider {
           Subject: m.subject,
           TextBody: m.text,
           ...(m.html ? { HtmlBody: m.html } : {}),
+          ...(m.replyTo ? { ReplyTo: m.replyTo } : {}),
           // Marketing goes on Postmark's broadcast stream so it can't affect booking emails' delivery.
           MessageStream: m.unsubscribeUrl ? "broadcast" : "outbound",
           ...(m.unsubscribeUrl ? { Headers: [{ Name: "List-Unsubscribe", Value: `<${m.unsubscribeUrl}>` }, { Name: "List-Unsubscribe-Post", Value: "List-Unsubscribe=One-Click" }] } : {}),

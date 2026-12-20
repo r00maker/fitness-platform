@@ -166,6 +166,7 @@ table.cmp { width: 100%; min-width: 620px; border-collapse: collapse; font-size:
 (() => {
   "use strict";
   const { $, $$, el, tick, seg } = window.S;
+  const TRIALS = /*trials*/true;
   // Prices in SGD a month (the same figures as PLAN_INFO in packages/shared/src/features.ts).
   const P = { essentials: 129, growth: 399, signature: 699, app: 99, extra: 199, included: { essentials: 1, growth: 3, signature: 5 } };
   const money = (n) => `SGD ${n.toLocaleString("en")}`;
@@ -212,7 +213,9 @@ table.cmp { width: 100%; min-width: 620px; border-collapse: collapse; font-size:
         el("p", { class: "amount-note", text: p.extra ?? "" }),
         el("ul", { html: p.items.map((i) => `<li>${tick()}<span>${i}</span></li>`).join("") }),
         el("p", { class: "fitnote", text: fit ? "The one for you" : "" }),
-        el("a", { class: `btn ${fit ? "btn-main" : "btn-line"}`, href: `trial.html?plan=${p.key}`, text: `Try ${p.name} free for 14 days` }),
+        // Free trials can be switched off (SITE_TRIAL=off): then each plan offers a walkthrough.
+        TRIALS ? el("a", { class: `btn ${fit ? "btn-main" : "btn-line"}`, href: `trial.html?plan=${p.key}`, text: `Try ${p.name} free for 14 days` })
+          : el("a", { class: `btn ${fit ? "btn-main" : "btn-line"}`, href: "index.html#walkthrough", text: `Talk to us about ${p.name}` }),
       );
       plansEl.append(card);
     });

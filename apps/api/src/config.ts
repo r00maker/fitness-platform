@@ -22,6 +22,10 @@ const envSchema = z
     EMAIL_PROVIDER: z.enum(["console", "postmark"]).default("console"),
     POSTMARK_TOKEN: z.string().optional(),
     EMAIL_FROM: z.string().default("Skedoo <hello@skedoo.io>"),
+    /** Where requests from the website go (walkthroughs). */
+    TEAM_EMAIL: z.string().email().default("hello@skedoo.io"),
+    /** Free trials from the website: "off" refuses new ones (studios that already have one carry on). */
+    TRIALS: z.enum(["on", "off"]).default("on"),
     PUSH_PROVIDER: z.enum(["console", "expo"]).default("console"),
     /** Where the API can be reached from outside (used for images and unsubscribe links in emails). */
     PUBLIC_API_URL: z.string().url().default("http://localhost:3000"),

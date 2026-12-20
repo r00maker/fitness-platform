@@ -12,7 +12,12 @@ Five pages, plain HTML, CSS and JavaScript, no framework:
 
 Shared parts: `src/site.css` (tokens and shared styles), `src/site.js` (helpers and the phone menu), `src/partials/` (header, footer, and the closing band, placed with `{{close}}`).
 
-The main call to action is **Start free trial**: the header button, the home page's hero, each plan card on Pricing, the closing band and the floating dock (which isn't shown on the trial page itself). **Book a walkthrough** stays beside it for studios that would rather talk first.
+**Free trials are switched off for now** (`SITE_TRIAL=off`), so the main call to action is **Book a walkthrough**:
+- the header button, the home page's hero, the closing band and the floating dock;
+- each plan card on Pricing says **Talk to us about …**;
+- `trial.html` sends old links to the form.
+
+The form on the home page posts to the API (`POST /v1/public/walkthrough`, set from `SITE_API_URL`), which emails our team. With trials on, every one of those is **Start free trial**, with **Book a walkthrough** beside it. The source marks each with `<!-- if trial -->…<!-- else -->…<!-- end -->`, and the build keeps one. `node trialoffcheck.mjs` checks the trials-off site.
 
 `node build.mjs` writes `dist/<page>.html` (full pages to host) and `dist/artifact/` (the same pages, the home page without its document wrapper, for publishing as an artifact), each with `media/` (the films and their posters). `pnpm --filter @studio/site check` (needs Playwright) builds, takes screenshots of every page at desktop and phone sizes into `shots/`, and checks the links between pages and every interactive part.
 

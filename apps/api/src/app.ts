@@ -1,4 +1,5 @@
 import { trialRoutes } from "./modules/trial/routes.js";
+import { contactRoutes } from "./modules/contact/routes.js";
 import { trialGuard } from "./modules/trial/service.js";
 import { clientAppRoutes } from "./modules/client-app/routes.js";
 import Fastify, { type FastifyError } from "fastify";
@@ -145,6 +146,7 @@ export async function buildApp(opts: { config: Config; db: Db }) {
       await v1.register(momentRoutes);
       await v1.register(clientAppRoutes);
       await v1.register(trialRoutes);
+      await v1.register(contactRoutes);
       await v1.register(bookingRoutes);
       await v1.register(waitlistRoutes);
       await v1.register(substituteRoutes);

@@ -126,8 +126,13 @@ form.join .full { grid-column: 1 / -1 }
       <div class="hero-side">
         <p class="lede">Classes, packs, payments, instructor pay and WhatsApp in one place, with the admin done as the day happens. For pilates, yoga and barre studios, from one room to a dozen locations.</p>
         <div class="cta-row">
+<!-- if trial -->
           <a class="btn btn-main" href="trial.html">Start a free trial</a>
           <a class="btn btn-line" href="#walkthrough">Book a walkthrough</a>
+<!-- else -->
+          <a class="btn btn-main" href="#walkthrough">Book a walkthrough</a>
+          <a class="btn btn-line" href="pricing.html">See pricing</a>
+<!-- end -->
         </div>
         <ul class="promises" aria-label="Our promises">
           <li data-tick>No cut of your sales</li>
@@ -240,7 +245,8 @@ form.join .full { grid-column: 1 / -1 }
           <li data-tick>A direct line to the people building it</li>
         </ul>
       </div>
-      <form class="join" id="join" novalidate>
+      <form class="join" id="join" novalidate data-endpoint="">
+        <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
         <label class="f" for="fName">Your name<input id="fName" name="name" autocomplete="name" required></label>
         <label class="f" for="fStudio">Studio name<input id="fStudio" name="studio" autocomplete="organization" required></label>
         <label class="f full" for="fEmail">Email<input id="fEmail" name="email" type="email" autocomplete="email" inputmode="email" required></label>

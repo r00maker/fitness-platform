@@ -178,3 +178,6 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   *, *::before, *::after { animation: none !important; transition: none !important }
   .js .sweep { background: none; -webkit-text-fill-color: currentColor; color: inherit }
 }
+
+/* The form's hidden field for bots (people never see or fill it). */
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
