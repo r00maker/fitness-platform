@@ -281,6 +281,13 @@
       "when": 1795497104394,
       "tag": "0039_app_look_names",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797785721003,
+      "tag": "0040_auth_subject",
+      "breakpoints": true
     }
   ]
 }

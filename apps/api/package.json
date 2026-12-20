@@ -16,7 +16,8 @@
     "dev:token": "tsx --env-file=.env src/scripts/dev-token.ts",
     "plan:set": "tsx --env-file=.env src/scripts/set-plan.ts",
     "platform:staff": "tsx --env-file=.env src/scripts/platform-staff.ts",
-    "trial:remove": "tsx --env-file=.env src/scripts/remove-trial.ts"
+    "trial:remove": "tsx --env-file=.env src/scripts/remove-trial.ts",
+    "studio:create": "tsx --env-file=.env src/scripts/create-studio.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.22.0",

@@ -1,4 +1,5 @@
 import { SignJWT } from "jose";
+import { forgetSignIns } from "../src/lib/identity.js";
 import { sql } from "drizzle-orm";
 import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
@@ -10,6 +11,7 @@ export const { db, pool } = createDb(config.DATABASE_URL);
 export const app = await buildApp({ config, db });
 
 export async function reset() {
+  forgetSignIns();
   const tables = await db.execute<{ tablename: string }>(sql`select tablename from pg_tables where schemaname = 'public'`);
   await db.execute(sql.raw(`truncate ${tables.rows.map((t) => `"${t.tablename}"`).join(", ")} cascade`));
 }

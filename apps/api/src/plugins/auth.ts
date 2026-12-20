@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { resolveUserId } from "../lib/identity.js";
 import fp from "fastify-plugin";
 import { and, eq } from "drizzle-orm";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
@@ -78,7 +79,8 @@ async function authPlugin(app: FastifyInstance, opts: { config: Config; db: Db }
     } catch {
       throw unauthorized();
     }
-    const userId = payload.sub;
+    // Our account for this sign-in (linked on the first sign-in if it was made for them earlier).
+    const userId = await resolveUserId(db, payload);
     const header0 = req.headers["x-studio-id"];
     const studioHeader = typeof header0 === "string" && UUID.test(header0) ? header0 : undefined;
     const orgId = studioHeader ?? (typeof payload.org === "string" ? payload.org : undefined);
