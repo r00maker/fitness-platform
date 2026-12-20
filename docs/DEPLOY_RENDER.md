@@ -119,6 +119,8 @@ The studio is ready to use straight away (not the welcome form), on **Signature*
 
 The owner then signs in at **app.skedoo.io** with that email and the emailed 6-digit code. Their account is linked to their sign-in on that first sign-in (see `apps/api/src/lib/identity.ts`).
 
+**Wrong email?** If the owner hasn't signed in yet, correct it with `node dist/scripts/change-email.mjs wrong@example.com right@example.com` in the same Shell. It shows what it would change; add `--yes` to change it. Once someone has signed in, the email is theirs to change, and the command refuses.
+
 ## Removing a trial (for testing)
 
 Each sign-up on the trial page makes a real studio. To remove one, for example your own test, so the same email can start a trial again:

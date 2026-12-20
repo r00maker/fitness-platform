@@ -2,7 +2,7 @@
 import { build } from "esbuild";
 
 await build({
-  entryPoints: ["src/server.ts", "src/jobs/worker.ts", "src/scripts/migrate.ts", "src/scripts/remove-trial.ts", "src/scripts/create-studio.ts"],
+  entryPoints: ["src/server.ts", "src/jobs/worker.ts", "src/scripts/migrate.ts", "src/scripts/remove-trial.ts", "src/scripts/create-studio.ts", "src/scripts/change-email.ts"],
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,
