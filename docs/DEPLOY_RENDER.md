@@ -72,6 +72,16 @@ To take it back to a preview (says so, sends nothing, makes nothing), set it to 
 
 Until the studio web app has an address (`SITE_STUDIO_APP_URL`), the last step of the trial tells people to sign in to the studio app without a link to it.
 
+## The password on skedoo.io (for now)
+
+Every page of skedoo.io asks for a password before showing anything, and search engines are told to stay out (a `robots` meta tag, `robots.txt` and an `X-Robots-Tag` header). The build turns it on when `SITE_PASSWORD_SHA256` is set on `studio-site` in `render.yaml`: the SHA-256 of the password, never the password itself. Once someone enters it, their browser remembers it.
+
+It's a screen in the page, not a server lock: it keeps casual visitors out, but someone who reads the page's files can get past it. Render's static sites can't check a password before serving a page; a real lock would need a small web service in front.
+
+- **To change the password:** `printf 'new password' | sha256sum`, put the 64 characters in `SITE_PASSWORD_SHA256`, and merge. Everyone is asked again.
+- **To open the site:** delete `SITE_PASSWORD_SHA256` and the `X-Robots-Tag` header from `studio-site` in `render.yaml`, and merge.
+- **Checked by** `apps/site/gatecheck.mjs`.
+
 ## The API's own emails
 
 Booking confirmations, reminders, receipts and studios' news go out through Postmark from `Skedoo <hello@skedoo.io>` (`EMAIL_PROVIDER: postmark` in `render.yaml`). Booking emails use Postmark's transactional stream (`outbound`); marketing uses its broadcast stream (`broadcast`), so complaints about marketing can't affect booking emails.
