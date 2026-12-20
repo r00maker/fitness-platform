@@ -48,7 +48,7 @@ envVarGroups:
         generateValue: true
       # The websites allowed to call the API from a browser (comma-separated).
       - key: CORS_ORIGINS
-        value: https://skedoo.io,https://www.skedoo.io,https://studio-site-tkib.onrender.com
+        value: https://skedoo.io,https://www.skedoo.io,https://studio-site-tkib.onrender.com,https://app.skedoo.io
 
 services:
   - type: web
@@ -116,3 +116,39 @@ services:
       # the Blueprint. Never the secret or service-role key: the site's build refuses those.
       - key: SITE_SUPABASE_KEY
         sync: false
+      # The trial's last step links to the studio app.
+      - key: SITE_STUDIO_APP_URL
+        value: https://app.skedoo.io
+
+  # The studio app (apps/studio): what owners, Front of House and instructors use, at app.skedoo.io.
+  # A static site: every address serves index.html, and the app talks to the API.
+  - type: web
+    name: studio-app
+    runtime: static
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @studio/studio build
+    staticPublishPath: apps/studio/dist
+    autoDeploy: true
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        value: https://api.skedoo.io
+      - key: VITE_AUTH
+        value: supabase
+      - key: VITE_SUPABASE_URL
+        value: https://lezcugmdxretpofadjio.supabase.co
+      # The project's publishable key: public by design (it's in every page that signs people in).
+      # Never the secret or service-role key.
+      - key: VITE_SUPABASE_ANON_KEY
+        value: sb_publishable_prmaRubd8qPTFe2yt3uByg_5BdZoPN4

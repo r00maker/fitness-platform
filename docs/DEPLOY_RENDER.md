@@ -72,6 +72,17 @@ To take it back to a preview (says so, sends nothing, makes nothing), set it to 
 
 Until the studio web app has an address (`SITE_STUDIO_APP_URL`), the last step of the trial tells people to sign in to the studio app without a link to it.
 
+## The studio app at app.skedoo.io
+
+`studio-app` in `render.yaml` is the studio app (`apps/studio`, see `docs/STUDIO_APP.md`): a free static site built from the repository, which serves `index.html` for every address and tells search engines to stay out. Render creates it on the next Blueprint sync after it's merged.
+
+Once Render shows it:
+1. **studio-app → Settings → Custom Domains:** add `app.skedoo.io`. Render shows the record to add.
+2. **At GoDaddy (DNS for skedoo.io):** add a **CNAME** named `app` pointing to the studio app's Render address (`studio-app-….onrender.com`, shown on the service's page).
+3. Wait for **Verified** and the certificate, usually minutes.
+
+The API already accepts the app (`CORS_ORIGINS` includes `https://app.skedoo.io`), and the trial page's last step links to it.
+
 ## The password on skedoo.io (for now)
 
 Every page of skedoo.io asks for a password before showing anything, and search engines are told to stay out (a `robots` meta tag, `robots.txt` and an `X-Robots-Tag` header). The build turns it on when `SITE_PASSWORD_SHA256` is set on `studio-site` in `render.yaml`: the SHA-256 of the password, never the password itself. Once someone enters it, their browser remembers it.
