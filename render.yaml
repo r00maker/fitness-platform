@@ -92,7 +92,17 @@ services:
     buildCommand: node apps/site/build.mjs
     staticPublishPath: apps/site/dist
     autoDeploy: true
+    # While the site is password-protected (SITE_PASSWORD_SHA256 below): search engines stay out.
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
     envVars:
+      # A password screen on every page, for now: the SHA-256 of the password, never the password
+      # itself. It keeps casual visitors out, not determined ones (the pages are still downloaded).
+      # Delete this and the X-Robots-Tag header above to open the site (docs/DEPLOY_RENDER.md).
+      - key: SITE_PASSWORD_SHA256
+        value: c8ef312ab1e59b983afc635a2ebd06e6f9e8ebcead2a1e326d0732b93202add4
       # "live": the trial page signs people in with an emailed code (Supabase, sending through
       # Postmark from hello@skedoo.io) and starts real trials on the API. "preview" switches it
       # back to a labelled preview that sends nothing and makes nothing (docs/DEPLOY_RENDER.md).

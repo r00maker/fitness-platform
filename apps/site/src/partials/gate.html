@@ -1,0 +1,50 @@
+<meta name="robots" content="noindex, nofollow">
+<style>
+/* The password screen while the site isn't open to the public (SITE_PASSWORD_SHA256 at build time).
+   It only keeps casual visitors out: the pages are still in the files the browser downloads. */
+html.gated body > :not(#gate) { display: none !important }
+#gate { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: var(--ink, #0e1115); color: var(--fg, #e8ebef); font: 16px/1.5 "Instrument Sans", system-ui, sans-serif }
+#gate form { width: min(360px, 100%); display: grid; gap: 14px; padding: 28px 24px; border: 1px solid var(--line, #262c34); border-radius: 16px; background: var(--ink-2, #13171c) }
+#gate .gate-mark { width: 40px; height: 40px }
+#gate h1 { margin: 0; font: 600 24px/1.2 Manrope, system-ui, sans-serif; letter-spacing: -.01em }
+#gate p { margin: 0; color: var(--mute, #8f98a5) }
+#gate label { display: grid; gap: 6px; font-weight: 600; font-size: 14px }
+#gate input { height: 48px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-2, #343b45); background: var(--ink, #0e1115); color: inherit; font: inherit; font-size: 18px; letter-spacing: .12em }
+#gate input:focus-visible, #gate button:focus-visible { outline: 2px solid var(--steel, #a6c0dc); outline-offset: 2px }
+#gate button { height: 48px; border: 0; border-radius: 10px; background: var(--steel, #a6c0dc); color: var(--steel-ink, #0b1522); font-family: inherit; font-weight: 600; font-size: 16px; cursor: pointer }
+#gate .gate-err { color: var(--bad, #f87171); font-size: 14px; min-height: 1.5em }
+</style>
+<script>
+(() => {
+  const want = "{{hash}}", key = "skedoo-site-unlocked";
+  let ok = false;
+  try { ok = localStorage.getItem(key) === want; } catch {}
+  if (ok) return;
+  document.documentElement.classList.add("gated");
+  const show = () => {
+    const box = document.createElement("div");
+    box.id = "gate";
+    box.innerHTML = `<form novalidate>
+      <svg class="gate-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#a6c0dc"/><circle cx="12" cy="16.5" r="5" fill="none" stroke="#0e1115" stroke-width="2.6"/><circle cx="20" cy="16.5" r="5" fill="none" stroke="#0e1115" stroke-width="2.6"/></svg>
+      <h1>Skedoo isn't open yet</h1>
+      <p>Enter the password to see the site.</p>
+      <label for="gatePw">Password<input id="gatePw" type="password" autocomplete="current-password" inputmode="numeric" required autofocus></label>
+      <p class="gate-err" id="gateErr" role="alert"></p>
+      <button type="submit">Enter</button>
+    </form>`;
+    document.body.prepend(box);
+    const input = box.querySelector("#gatePw"), err = box.querySelector("#gateErr");
+    input.focus();
+    box.querySelector("form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const bytes = new TextEncoder().encode(input.value.trim());
+      const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (hex !== want) { err.textContent = "That's not the password. Try again."; input.select(); return; }
+      try { localStorage.setItem(key, want); } catch {}
+      box.remove();
+      document.documentElement.classList.remove("gated");
+    });
+  };
+  if (document.body) show(); else document.addEventListener("DOMContentLoaded", show);
+})();
+</script>

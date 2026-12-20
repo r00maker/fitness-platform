@@ -41,6 +41,12 @@ const js = read("./src/site.js");
 const header = read("./src/partials/header.html");
 const footer = read("./src/partials/footer.html");
 const close = read("./src/partials/close.html");
+// SITE_PASSWORD_SHA256 (the SHA-256 of a password, in hex): every page asks for that password before
+// showing anything, and search engines are told not to index the site. Only keeps casual visitors
+// out; the pages are still in what the browser downloads. Leave it empty to open the site.
+const gateHash = env("SITE_PASSWORD_SHA256").toLowerCase();
+if (gateHash && !/^[0-9a-f]{64}$/.test(gateHash)) throw new Error("SITE_PASSWORD_SHA256 should be a SHA-256 hash: 64 hex characters (printf 'password' | sha256sum).");
+const gate = gateHash ? read("./src/partials/gate.html").replace("{{hash}}", gateHash).trim() : "";
 const PAGES = ["index", "product", "pricing", "switching", "trial"];
 const found = readdirSync(new URL("./src/pages/", import.meta.url)).map((f) => f.replace(/\.html$/, ""));
 for (const p of PAGES) if (!found.includes(p)) throw new Error(`src/pages/${p}.html is missing.`);
@@ -64,7 +70,7 @@ function parts(name) {
   // Title first: the artifact host reads the title from the top of the file.
   const title = head.match(/<title>[^<]+<\/title>/)[0];
   return {
-    head: `${title}\n${shared}\n${head.replace(title, "").trim()}`,
+    head: `${title}\n${gate ? `${gate}\n` : ""}${shared}\n${head.replace(title, "").trim()}`,
     body: `${nav.trim()}\n<script>\n${js.trim()}\n</script>\n${content}\n${footer.trim()}`,
   };
 }
@@ -91,6 +97,10 @@ for (const name of PAGES) {
   if (!process.env.RENDER) writeFileSync(new URL(`./dist/artifact/${name}.html`, import.meta.url), name === "index" ? `${p.head}\n${p.body}\n` : html);
   console.log(`dist/${name}.html (${(html.length / 1024).toFixed(1)} KB)`);
 }
+
+// While the password is on, ask search engines to stay out entirely.
+writeFileSync(new URL("./dist/robots.txt", import.meta.url), gate ? "User-agent: *\nDisallow: /\n" : "User-agent: *\nAllow: /\n");
+console.log(`password: ${gate ? "on (SITE_PASSWORD_SHA256)" : "off"}`);
 
 // The product films, their posters and the stills (media/film/render.mjs, media/stills.mjs), next to the pages.
 const media = new URL("./media/out/", import.meta.url);
