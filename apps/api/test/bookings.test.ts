@@ -60,15 +60,24 @@ describe("booking", () => {
     expect(whole.status).toBe(400);
   });
 
-  it("refunds after a class only give a class back to a pack", async () => {
-    const { s, b1 } = await fullClass(5);
-    // b1 was booked without a package (pay at the studio), so there's no class to give back.
-    const res = await s.owner.call("POST", `/bookings/${b1.body.id}/refund`, { reason: "Heating broken" });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toMatchObject({ code: "no_class_to_return" });
-    expect(res.body.error.message).toMatch(/Stripe or the Transactions page/);
+  it("refunds after a class give a free class credit when it wasn't paid from a pack", async () => {
+    const { s, sessionId, b1 } = await fullClass(5);
+    // b1 was booked without a package (pay at the studio): a refund gives a free class instead of money.
     expect((await s.owner.call("POST", `/bookings/${b1.body.id}/refund`, { method: "original_payment", reason: "x" })).status).toBe(400);
-    expect(await db.select().from(refunds).where(eq(refunds.bookingId, b1.body.id))).toHaveLength(0);
+    const res = await s.owner.call("POST", `/bookings/${b1.body.id}/refund`, { reason: "Heating broken" });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ refunded: true, classReturnedToPackage: false, classCredit: { name: "Class credit", validUntil: expect.any(String) } });
+    expect(await db.select().from(refunds).where(eq(refunds.bookingId, b1.body.id))).toMatchObject([{ method: "credit" }]);
+    const sent = await outbox("booking.refunded");
+    expect(sent).toHaveLength(2);
+    expect(JSON.stringify(sent)).toMatch(/free class/);
+    // The credit is a free 1-class pack: it doesn't count as a sale, and it books their next class.
+    const mine = (await s.c1.call("GET", "/me/packages")).body.packages;
+    expect(mine).toMatchObject([{ name: "Class credit", kind: "credits", creditsLeft: 1 }]);
+    const other = await s.owner.call("POST", "/sessions", { classTypeId: s.classTypeId, locationId: s.locationId, capacity: 5, durationMinutes: 50, date: dayOffset(4), startTime: "07:00", acknowledge: ["unusual_start_time"] });
+    const next = await s.c1.call("POST", "/bookings", { sessionId: other.body.id, acknowledge: ["no_free_cancel"] });
+    expect(next.body).toMatchObject({ payment: "package", packageName: "Class credit" });
+    expect(sessionId).toBeTruthy();
   });
 
 

@@ -38,6 +38,15 @@ for (let d = 0; d < 7; d++) {
     await db.insert(S.classSessions).values({ orgId: org!.id, classTypeId: type!.id, locationId: loc!.id, instructorId: ana!.id, startsAt: starts, endsAt: new Date(starts.getTime() + 50 * 60_000), capacity: cap });
   }
 }
+// Yesterday's 9am class, with Ivy booked to pay at the studio (for Refund, which gives her a free class credit).
+{
+  const y = new Date(Date.now() - 86_400_000);
+  const starts = new Date(Date.UTC(y.getUTCFullYear(), y.getUTCMonth(), y.getUTCDate(), 9 - 8, 0));
+  const [past] = await db.insert(S.classSessions).values({ orgId: org!.id, classTypeId: mat!.id, locationId: tp!.id, instructorId: ana!.id, startsAt: starts, endsAt: new Date(starts.getTime() + 50 * 60_000), capacity: 6 }).returning();
+  const [ivy] = await db.insert(S.users).values({ firstName: "Ivy", lastName: "Ong", email: "ivy@client.test" }).returning();
+  await db.insert(S.memberships).values({ orgId: org!.id, userId: ivy!.id, role: "client" });
+  await db.insert(S.bookings).values({ orgId: org!.id, sessionId: past!.id, clientId: ivy!.id, source: "staff", payment: "pay_later", attendance: "present" });
+}
 await db.insert(S.packagePlans).values([
   { orgId: org!.id, name: "5-class pack", kind: "credits", credits: 5, priceCents: 15000, validityValue: 2, validityUnit: "months", onSale: true },
   { orgId: org!.id, name: "Unlimited monthly", kind: "unlimited", billing: "recurring", priceCents: 32000, validityValue: 1, validityUnit: "months", onSale: true },

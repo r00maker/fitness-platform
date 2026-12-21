@@ -3252,7 +3252,7 @@ body.bp-on { overflow: hidden }
         <dt>Phone</dt><dd>${esc(c.phone)}</dd>
         <dt>Email</dt><dd class="wrap">${esc(c.email)}</dd>
         <dt>Tags</dt><dd><span class="tags">${tags.map((t) => `<span class="ctag" style="--c:${t.color}">${esc(t.name)}</span>`).join("") || '<span class="hint">None</span>'}${canTag ? `<button type="button" class="tagbtn" data-tags="${r.ci}">${tags.length ? "Edit" : "+ Tag"}</button>` : ""}</span></dd>
-        ${role === "admin" ? `<dt></dt><dd class="inline2">${s.end > NOW ? `<button type="button" class="btn" data-bk="move:${r.ci}" data-help="Move this client to another class. Their package is used for the new class.">Move</button><button type="button" class="btn danger" data-bk="cancel:${r.ci}" data-help="Cancel this client's booking. You choose whether they get their class back and whether a late fee applies.">Cancel booking</button>` : (r.pay?.kind === "package" && CPKG.find((x) => x.id === r.pay.pkg)?.kind === "credits" ? `<button type="button" class="btn" data-bk="refund:${r.ci}" data-help="Give the class back to their class pack after it's happened, e.g. if something went wrong. To refund money, refund the sale.">Refund</button>` : "")}</dd>` : ""}
+        ${role === "admin" ? `<dt></dt><dd class="inline2">${s.end > NOW ? `<button type="button" class="btn" data-bk="move:${r.ci}" data-help="Move this client to another class. Their package is used for the new class.">Move</button><button type="button" class="btn danger" data-bk="cancel:${r.ci}" data-help="Cancel this client's booking. You choose whether they get their class back and whether a late fee applies.">Cancel booking</button>` : (r.pay?.kind === "complimentary" || r.pay?.kind === "classpass" ? "" : `<button type="button" class="btn" data-bk="refund:${r.ci}" data-help="After the class, e.g. if something went wrong: the class goes back on their class pack, or they get a free class credit. To refund money, refund the sale.">Refund</button>`)}</dd>` : ""}
       </dl>` : "";
     return `<div class="rrow2 ${open ? "open" : ""} ${missing ? "nowaiver" : ""}">
       ${avatar(c)}
@@ -3398,26 +3398,27 @@ body.bp-on { overflow: hidden }
     };
   }
 
-  /** After the class: give the class back to their class pack without cancelling. Money is refunded from the sale, never from a class. */
+  /** After the class: give the class back to their class pack, or a free class credit if they didn't pay from one. Money is refunded from the sale, never from a class. */
   function openRefund(s, ci) {
     const r = s.roster.find((x) => x.ci === ci), c = CLIENTS[ci];
     const pk = r.pay?.kind === "package" ? CPKG.find((x) => x.id === r.pay.pkg) : null;
-    if (!pk || pk.kind !== "credits") { toast("Only classes paid with a class pack can be given back. To refund money, refund the sale."); return; }
+    const pack = pk && pk.kind === "credits";
+    if (r.pay?.kind === "complimentary") { toast("This class was complimentary, so there's nothing to refund."); return; }
     $("#modalRoot").innerHTML = `<div class="modal-wrap" data-mclose><form class="modal" id="rfForm" role="dialog" aria-modal="true" aria-labelledby="rfTitle">
       <header><h2 id="rfTitle">Refund ${esc(c.name)}'s class</h2></header>
       <div class="mb"><span class="hint">${esc(TYPES[s.type].name)}, ${fmtDay(s.start)} · ${r.att === "present" ? "attended" : r.att === "no_show" ? "no-show" : "attendance not taken"} · paid with: ${esc(payText(r))}</span>
         ${r.refunded ? alertBox("warn", "Already refunded", `This booking was refunded on ${esc(r.refunded)}.`) : ""}
-        <p>The class goes back on their <b>${esc(pk.name)}</b>${pkgState(pk) === "expired" ? ", which has expired: extend it from their profile if they're to use it" : ""}, and they're told by email and push.</p>
+        ${pack ? `<p>The class goes back on their <b>${esc(pk.name)}</b>${pkgState(pk) === "expired" ? ", which has expired: extend it from their profile if they're to use it" : ""}, and they're told by email and push.</p>` : `<p>${esc(firstName(c.name))} gets a <b>free class credit</b> for another class, valid for 3 months, and is told by email and push. It shows on their account like a 1-class pack.</p>`}
         <span class="hint">To refund money, refund the sale under Money, Sales, or in Stripe.</span>
         <div class="field"><label for="rfReason">Reason</label><input id="rfReason" type="text" maxlength="500" placeholder="e.g. Heating broken, class ran short"></div></div>
-      <footer><button type="button" class="btn ghost" data-mclose>Cancel</button><button type="submit" class="btn primary">Give the class back</button></footer></form></div>`;
+      <footer><button type="button" class="btn ghost" data-mclose>Cancel</button><button type="submit" class="btn primary">${pack ? "Give the class back" : "Give a class credit"}</button></footer></form></div>`;
     $("#rfForm").onsubmit = (e) => {
       e.preventDefault();
       if (!$("#rfReason").value.trim()) { toast("Add a short reason."); return; }
-      const back = giveBack(r, s, "Refunded");
+      const back = pack ? giveBack(r, s, "Refunded") : null;
       r.refunded = fmtDay(NOW);
       closeModal(); renderDrawer();
-      toast(back ? `Refunded: the class is back on ${firstName(c.name)}'s ${back.name}.` : "Refund recorded.");
+      toast(back ? `Refunded: the class is back on ${firstName(c.name)}'s ${back.name}.` : `Refunded: ${firstName(c.name)} has a free class credit to use for another class.`);
     };
   }
 
