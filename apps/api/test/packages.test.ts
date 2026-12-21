@@ -89,6 +89,9 @@ describe("booking with packages", () => {
     const b = await s.c1.call("POST", "/bookings", { sessionId: await mk() });
     expect(b.body).toMatchObject({ payment: "package", clientPackageId: sold.id, packageName: "10-class pack" });
     expect((await mine(s.c1))[0]).toMatchObject({ creditsLeft: 9, yourCreditsLeft: 9 });
+    // The class list tells staff how each person paid (the studio app offers to give the class back when cancelling).
+    const list = await s.owner.call("GET", `/sessions/${b.body.sessionId}`);
+    expect(list.body.roster.find((r: { id: string }) => r.id === b.body.id)).toMatchObject({ payment: "package", packageName: "10-class pack", packageKind: "credits" });
 
     await s.c1.call("POST", `/bookings/${b.body.id}/cancel`, {});
     expect((await mine(s.c1))[0].creditsLeft).toBe(10);

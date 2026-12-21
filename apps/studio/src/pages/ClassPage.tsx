@@ -6,17 +6,18 @@ import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
+import { AddClient, CancelBooking, MoveBooking, RefundBooking, loadRules, type Booked, type Rules } from "../components/Bookings";
 
 type Attendance = "unmarked" | "present" | "no_show";
-interface RosterRow {
-  id: string; clientId: string; firstName: string; lastName: string; status: string; attendance: Attendance; source: string;
+interface RosterRow extends Booked {
+  status: string; attendance: Attendance;
   upFront?: { kind: string; text: string; color?: string }[]; waiver?: { status: string } | null;
 }
 interface ClassDetail extends ExistingClass {
   className: string; status: string; localDate: string; localTime: string; displayDate: string; startsAt: string; endsAt: string;
   locationName: string; roomName?: string | null; timezone: string; booked: number; notes: string | null;
   instructor: { id: string; name: string } | null; cover: { forInstructor?: { name: string } | null } | null; cancelReason: string | null;
-  roster?: RosterRow[]; waitlist?: { id: string; firstName: string; lastName: string; position?: number }[];
+  roster?: RosterRow[]; waitlist?: { id: string; clientId: string; firstName: string; lastName: string; status?: string; position?: number }[];
   attendanceWindow?: { opensAt: string; locksAt: string; locked: boolean };
   cancellations?: { summary: { text: string } };
 }
@@ -38,7 +39,12 @@ export function ClassPage() {
   const confirm = useConfirm();
   const dup = useConfirm();
   const [editing, setEditing] = useState<"edit" | "cancel" | null>(null);
+  // Booking for clients: which dialog is open, and for whom.
+  const [act, setAct] = useState<{ kind: "add" } | { kind: "move" | "cancel" | "refund"; r: RosterRow } | null>(null);
+  const [rules, setRules] = useState<Rules | null>(null);
+  const wl = useConfirm();
   const canEdit = studio?.role === "owner" || studio?.role === "admin";
+  useEffect(() => { if (canEdit) loadRules().then(setRules, () => setRules(null)); }, [canEdit]);
   const load = useCallback(() => api<ClassDetail>("GET", `/sessions/${id}`).then((x) => { setC(x); setErr(null); }, (e: ApiError) => setErr(e.status === 404 ? "This class isn't on your schedule." : e.message)), [id]);
   useEffect(() => { void load(); }, [load]);
   if (err) return <><Link to="/schedule">← Schedule</Link><Notice kind="error" title="Class not found">{err}</Notice></>;
@@ -54,6 +60,11 @@ export function ClassPage() {
   const ns = roster.filter((r) => r.attendance === "no_show").length;
   const shown = roster.filter((r) => !q.trim() || name(r).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b)));
   const cancelled = c.status === "cancelled";
+  const ended = now >= Date.parse(c.endsAt);
+  const canBook = canEdit && !cancelled;
+  const doneAct = (msg: string) => { setAct(null); say(msg); void load(); };
+  const removeWaiting = (w: NonNullable<ClassDetail["waitlist"]>[number]) =>
+    void wl.run(() => api("DELETE", `/waitlist/${w.id}`), () => { say(`${name(w)} is off the waitlist.`); void load(); });
 
   const mark = (r: RosterRow, value: Attendance) => {
     const next: Attendance = r.attendance === value ? "unmarked" : value;
@@ -97,7 +108,9 @@ export function ClassPage() {
       </div>
       {c.roster && (
         <section className="card" aria-labelledby="rosterT">
-          <header><h2 id="rosterT">Who's coming</h2><span className="muted">{plural(roster.length, "person", "people")}</span></header>
+          <header><h2 id="rosterT">Who's coming</h2><span className="muted">{plural(roster.length, "person", "people")}</span>
+            {canBook && !ended && <button type="button" className="btn primary sm push" onClick={() => setAct({ kind: "add" })}>+ Add client</button>}
+          </header>
           {!cancelled && win && (
             <span className="muted" style={{ fontSize: 13 }}>
               {!open ? `Check-in opens ${at(win.opensAt, c.timezone)}, an hour before class.` : locked ? `Attendance locked ${at(win.locksAt, c.timezone)}. Changes now add or remove no-show fees.` : `Check-in is open until ${at(win.locksAt, c.timezone)}.`}
@@ -119,6 +132,14 @@ export function ClassPage() {
                           {r.source === "classpass" && <span className="tag">ClassPass</span>}
                         </span>
                       ) : null}
+                      {canBook && (
+                        <span className="pacts" role="group" aria-label={`Booking for ${name(r)}`}>
+                          {!ended ? <>
+                            {r.bookedVia !== "classpass" && <button type="button" className="linkbtn" onClick={() => setAct({ kind: "move", r })}>Move</button>}
+                            <button type="button" className="linkbtn danger" onClick={() => setAct({ kind: "cancel", r })}>Cancel booking</button>
+                          </> : r.payment !== "complimentary" && r.bookedVia !== "classpass" && <button type="button" className="linkbtn" onClick={() => setAct({ kind: "refund", r })}>Refund</button>}
+                        </span>
+                      )}
                     </div>
                   </div>
                   {!cancelled && (
@@ -143,10 +164,20 @@ export function ClassPage() {
       {!!c.waitlist?.length && (
         <section className="card" aria-labelledby="waitT">
           <header><h2 id="waitT">Waitlist</h2><span className="muted">{plural(c.waitlist.length, "person", "people")}</span></header>
-          <ol style={{ margin: 0, paddingLeft: 20 }}>{c.waitlist.map((w) => <li key={w.id}>{name(w)}</li>)}</ol>
+          {wl.node}
+          <ol className="plain people">{c.waitlist.map((w, i) => (
+            <li key={w.id} className="person">
+              <div className="who"><span className="pos" aria-hidden="true">{i + 1}</span><Avatar name={name(w)} /><div style={{ minWidth: 0 }}><b>{name(w)}</b>{w.status === "offered" && <span className="flags"><span className="tag ok">Spot held for them</span></span>}</div></div>
+              {canBook && <button type="button" className="btn sm" disabled={wl.busy} onClick={() => removeWaiting(w)} aria-label={`Remove ${name(w)} from the waitlist`}>Remove</button>}
+            </li>
+          ))}</ol>
         </section>
       )}
       {c.cancellations && studio?.role !== "instructor" && <p className="muted">{c.cancellations.summary.text}</p>}
+      {act?.kind === "add" && <AddClient c={c} rules={rules} onClose={() => setAct(null)} onDone={doneAct} />}
+      {act?.kind === "cancel" && <CancelBooking c={c} r={act.r} rules={rules} onClose={() => setAct(null)} onDone={doneAct} />}
+      {act?.kind === "move" && <MoveBooking c={c} r={act.r} onClose={() => setAct(null)} onDone={doneAct} />}
+      {act?.kind === "refund" && <RefundBooking c={c} r={act.r} onClose={() => setAct(null)} onDone={doneAct} />}
       {toast}
     </>
   );
