@@ -46,12 +46,17 @@ try {
   const [loc] = await call(owner, "GET", "/locations");
   const [type] = await call(owner, "GET", "/class-types");
   const ana = (await call(owner, "GET", "/staff")).find((s) => s.firstName === "Ana");
-  const soon = new Date(Date.now() + 30 * 60_000);
-  const local = new Intl.DateTimeFormat("en-CA", { timeZone: loc.timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(soon).reduce((a, p) => ({ ...a, [p.type]: p.value }), {});
+  // It starts in 30 minutes, or sooner late at night so it's still today in the studio (Home's checks
+  // look at today). In the last few minutes before midnight, wait for the new day.
+  const parts = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: loc.timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).reduce((a, p) => ({ ...a, [p.type]: p.value }), {});
+  const toMidnight = () => { const n = parts(new Date()); return 24 * 60 - (Number(n.hour) * 60 + Number(n.minute)); };
+  if (toMidnight() < 5) await new Promise((r) => setTimeout(r, (toMidnight() + 1) * 60_000));
+  const soon = new Date(Date.now() + Math.min(30, toMidnight() - 2) * 60_000);
+  const local = parts(soon);
   const today = `${local.year}-${local.month}-${local.day}`;
-  const made = await call(owner, "POST", "/sessions", { classTypeId: type.id, locationId: loc.id, instructorId: ana.id, capacity: 8, durationMinutes: 50, date: today, startTime: `${local.hour}:${local.minute}`, acknowledge: ["unusual_start_time", "possible_duplicate", "short_notice", "late_booking", "closed_day"] });
+  const made = await call(owner, "POST", "/sessions", { classTypeId: type.id, locationId: loc.id, instructorId: ana.id, capacity: 8, durationMinutes: 50, date: today, startTime: `${local.hour}:${local.minute}`, acknowledge: ["unusual_start_time", "possible_duplicate", "short_notice", "late_booking", "closed_day", "ends_after_midnight"] });
   const sessionId = made.id ?? made.session?.id;
-  ok("setup: a class starting in 30 minutes", !!sessionId, JSON.stringify(made).slice(0, 200));
+  ok("setup: a class starting soon", !!sessionId, JSON.stringify(made).slice(0, 200));
   for (const [first, email] of [["Mia", "mia@client.test"], ["Ben", "ben@client.test"]]) {
     const t = await signIn(email);
     await call(t, "POST", "/join", { firstName: first, lastName: "Tan", phone: "+6591234567" });
@@ -136,6 +141,21 @@ try {
         await p.waitForFunction((n) => document.querySelectorAll(".ev").length === n, before, { timeout: 3000 }).catch(() => {});
         ok(`${label}: tap again to show all`, (await p.locator(".ev").count()) === before);
         await shot("week");
+        // Every screen size: the schedule fills the space beside the menu (ultrawide too); Home stops at a reading width, centred.
+        for (const [w, h] of [[1280, 800], [1920, 1080], [2560, 1440], [3440, 1440]]) {
+          await p.setViewportSize({ width: w, height: h });
+          await p.waitForTimeout(150);
+          const [mainW, canvasW, colW] = await p.evaluate(() => [document.querySelector("main").clientWidth, document.querySelector(".canvas").getBoundingClientRect().width, document.querySelector(".dcol").getBoundingClientRect().width]);
+          ok(`${label} ${w}px: the week fills the screen (${Math.round(canvasW)} of ${mainW}px, days ${Math.round(colW)}px)`, canvasW >= mainW - 60 && (await noHScroll()));
+          if (w === 3440) await p.screenshot({ path: path.join(out, `${label}-week-ultrawide.png`) });
+        }
+        await p.goto(`${APP}/`);
+        await p.locator(".homegrid").waitFor();
+        const [left, right, homeW] = await p.evaluate(() => { const r = document.querySelector("main").getBoundingClientRect(), side = document.querySelector(".side").getBoundingClientRect(); return [r.left - side.right, innerWidth - r.right, r.width]; });
+        ok(`${label} 3440px: Home at a reading width, centred (${Math.round(homeW)}px)`, homeW <= 1680 && Math.abs(left - right) < 4);
+        await p.setViewportSize(opts.viewport);
+        await p.goto(`${APP}/schedule?view=week`);
+        await p.locator(".ev").first().waitFor();
       } else ok(`${label}: week as a list on phones`, (await p.locator(".dayhead").count()) === 7);
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click();
       if (label === "desk") {

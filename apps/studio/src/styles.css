@@ -51,7 +51,9 @@ p { margin: 0; }
 .sidefoot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 6px; font-size: 12.5px; }
 .sidefoot select { width: 100%; }
 .topbar { display: none; }
-.main { min-width: 0; padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 48px 24px; display: flex; flex-direction: column; gap: 16px; max-width: 1240px; width: 100%; }
+.main { min-width: 0; padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) 48px 24px; display: flex; flex-direction: column; gap: 16px; max-width: 1680px; width: 100%; margin-inline: auto; }
+/* The schedule uses the whole screen, however wide; reading pages stop at a comfortable width, centred. */
+.main.full { max-width: none; }
 .scrim { position: fixed; inset: 0; background: rgba(10, 16, 13, .35); z-index: 30; }
 @media (max-width: 900px) {
   .app { grid-template-columns: minmax(0, 1fr); }
