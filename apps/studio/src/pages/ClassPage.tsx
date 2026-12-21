@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type ApiError } from "../lib/api";
-import { clock, minutesBetween, plural } from "../lib/format";
+import { addDays, clock, minutesBetween, plural, shortDay } from "../lib/format";
 import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
+import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
 
 type Attendance = "unmarked" | "present" | "no_show";
 interface RosterRow {
   id: string; clientId: string; firstName: string; lastName: string; status: string; attendance: Attendance; source: string;
   upFront?: { kind: string; text: string; color?: string }[]; waiver?: { status: string } | null;
 }
-interface ClassDetail {
-  id: string; className: string; status: string; localDate: string; localTime: string; displayDate: string; startsAt: string; endsAt: string;
-  locationName: string; roomName?: string | null; timezone: string; capacity: number; booked: number; isAppointment: boolean; notes: string | null;
-  instructor: { id: string; name: string } | null; cover: { forName?: string } | null; cancelReason: string | null;
+interface ClassDetail extends ExistingClass {
+  className: string; status: string; localDate: string; localTime: string; displayDate: string; startsAt: string; endsAt: string;
+  locationName: string; roomName?: string | null; timezone: string; booked: number; notes: string | null;
+  instructor: { id: string; name: string } | null; cover: { forInstructor?: { name: string } | null } | null; cancelReason: string | null;
   roster?: RosterRow[]; waitlist?: { id: string; firstName: string; lastName: string; position?: number }[];
   attendanceWindow?: { opensAt: string; locksAt: string; locked: boolean };
   cancellations?: { summary: { text: string } };
@@ -35,6 +36,9 @@ export function ClassPage() {
   const [q, setQ] = useState("");
   const [toast, say] = useToast();
   const confirm = useConfirm();
+  const dup = useConfirm();
+  const [editing, setEditing] = useState<"edit" | "cancel" | null>(null);
+  const canEdit = studio?.role === "owner" || studio?.role === "admin";
   const load = useCallback(() => api<ClassDetail>("GET", `/sessions/${id}`).then((x) => { setC(x); setErr(null); }, (e: ApiError) => setErr(e.status === 404 ? "This class isn't on your schedule." : e.message)), [id]);
   useEffect(() => { void load(); }, [load]);
   if (err) return <><Link to="/schedule">← Schedule</Link><Notice kind="error" title="Class not found">{err}</Notice></>;
@@ -72,8 +76,18 @@ export function ClassPage() {
       <div className="classhead" style={{ ["--t" as string]: "var(--accent)" }}>
         <h1>{c.className}{cancelled && <span className="tag bad" style={{ marginLeft: 8, verticalAlign: "middle" }}>Cancelled</span>}</h1>
         <span className="muted">{c.displayDate}, {clock(c.localTime)} · {minutesBetween(c.startsAt, c.endsAt)} min · {c.roomName ? `${c.roomName}, ` : ""}{c.locationName}</span>
-        <span>{c.instructor ? <>With <b>{c.instructor.name}</b>{c.cover?.forName ? ` (covering for ${c.cover.forName})` : ""}</> : <span className="tag warn">No instructor yet</span>}</span>
+        <span>{c.instructor ? <>With <b>{c.instructor.name}</b>{c.cover?.forInstructor ? <> <span className="covertag">Cover</span> for {c.cover.forInstructor.name}</> : ""}</> : <span className="tag warn">No instructor yet</span>}</span>
       </div>
+      {canEdit && !cancelled && (
+        <div className="row actions" role="group" aria-label="Class actions">
+          <button type="button" className="btn" onClick={() => setEditing("edit")}>Edit</button>
+          <button type="button" className="btn" disabled={dup.busy} onClick={() => { const d = addDays(c.localDate, 7); void dup.run((ack) => api("POST", `/sessions/${c.id}/duplicate`, { dates: [d], acknowledge: ack }), () => say(`Copied to ${shortDay(d)} at ${clock(c.localTime)}.`)); }}>Duplicate to next week</button>
+          <button type="button" className="btn danger" onClick={() => setEditing("cancel")}>Cancel class</button>
+        </div>
+      )}
+      {dup.node}
+      {editing === "edit" && <ClassForm existing={c} onClose={() => setEditing(null)} onDone={(r) => { setEditing(null); say(r.message); void load(); }} />}
+      {editing === "cancel" && <CancelClass c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
       {cancelled && c.cancelReason && <Notice kind="warn" title="Why it was cancelled">{c.cancelReason}</Notice>}
       {c.notes && <Notice kind="info" title="Notes for the class">{c.notes}</Notice>}
       <div className="facts">

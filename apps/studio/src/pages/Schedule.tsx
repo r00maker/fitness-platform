@@ -3,8 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, type ApiError } from "../lib/api";
 import { addDays, addMonths, clock, dayNum, longDay, minutesBetween, monthLabel, monthStart, plural, sameMonth, shortDay, todayIn, weekLabel, weekStart } from "../lib/format";
 import { useSession } from "../lib/session";
-import { Avatar, Notice } from "../components/ui";
+import { Avatar, Notice, useToast } from "../components/ui";
 import { TimeGrid, flagText } from "./TimeGrid";
+import { ClassForm } from "../components/ClassForm";
 
 export interface CalSession {
   id: string; startsAt: string; endsAt: string; localDate: string; localStartTime: string; localEndTime: string;
@@ -45,6 +46,10 @@ export function Schedule() {
   const [cal, setCal] = useState<Calendar | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const phone = usePhone();
+  const canEdit = studio?.role === "owner" || studio?.role === "admin";
+  const [adding, setAdding] = useState<{ date: string; startTime?: string } | null>(null);
+  const [reload, setReload] = useState(0);
+  const [toast, say] = useToast();
   const nowMin = useNowMin(tz);
 
   // The studio's time zone (from its first location) decides what "today" is.
@@ -76,7 +81,7 @@ export function Schedule() {
     if (instr) q.set("instructorId", instr);
     api<Calendar>("GET", `/calendar?${q}`).then((c) => live && (setCal(c), setErr(null)), (e: ApiError) => live && setErr(e.message));
     return () => { live = false; };
-  }, [view, date, loc, instr, showCx]);
+  }, [view, date, loc, instr, showCx, reload]);
 
   if (!date || !today) return <p className="loading">Loading…</p>;
   const shown = cal && picked.size ? { ...cal, sessions: cal.sessions.filter((s) => picked.has(s.classType.id)) } : cal;
@@ -85,7 +90,9 @@ export function Schedule() {
 
   return (
     <>
-      <div className="pagehead"><h1>{staffView ? "Schedule" : "My schedule"}</h1></div>
+      <div className="pagehead"><h1>{staffView ? "Schedule" : "My schedule"}</h1>{canEdit && <button type="button" className="btn primary" onClick={() => setAdding({ date })}>+ New class</button>}</div>
+      {adding && <ClassForm preset={adding} onClose={() => setAdding(null)} onDone={(r) => { setAdding(null); say(r.message); setReload((n) => n + 1); if (r.date !== date) set({ date: r.date }); }} />}
+      {toast}
       <div className="toolbar">
         <div className="datenav">
           <button type="button" className="iconbtn" aria-label={`Previous ${view}`} onClick={() => move(-1)}>‹</button>
@@ -122,7 +129,7 @@ export function Schedule() {
             ? phone ? <PhoneMonth cal={shown} date={date} today={today} staffView={staffView} onPick={(d) => set({ date: d })} onDay={(d) => set({ view: "day", date: d })} />
               : <Month cal={shown} date={date} today={today} staffView={staffView} onDay={(d) => set({ view: "day", date: d })} />
             : view === "week" && phone ? <DayList cal={shown} days={Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} today={today} staffView={staffView} />
-            : <TimeGrid days={view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} sessions={shown.sessions} today={today} nowMin={nowMin} staffView={staffView} closedOn={(d) => closedOn(shown, d)} />}
+            : <TimeGrid days={view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} sessions={shown.sessions} today={today} nowMin={nowMin} staffView={staffView} closedOn={(d) => closedOn(shown, d)} onSlot={canEdit && !phone ? (d, t) => setAdding({ date: d, startTime: t }) : undefined} />}
         </div>
       )}
     </>

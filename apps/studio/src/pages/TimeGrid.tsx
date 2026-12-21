@@ -38,9 +38,11 @@ function layoutLanes(list: CalSession[]): Placed[] {
 export interface GridProps {
   days: string[]; sessions: CalSession[]; today: string; nowMin: number; staffView: boolean;
   closedOn(d: string): { id: string; name: string }[];
+  /** Double-clicking an empty time (people who can change the schedule): add a class there. */
+  onSlot?(date: string, startTime: string): void;
 }
 
-export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn }: GridProps) {
+export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, onSlot }: GridProps) {
   const single = days.length === 1;
   const byDay = days.map((d) => layoutLanes(sessions.filter((s) => s.localDate === d)));
   // 6am to 10pm, or wider when a class starts earlier or ends later.
@@ -102,13 +104,21 @@ export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn }:
         <div className="wg-body">
           <div className="gutter" aria-hidden="true">{hours.map((h) => <div key={h} className="hr">{h === first ? "" : clock(`${h}:00`)}</div>)}</div>
           {days.map((d, i) => (
-            <div key={d} className={`dcol ${d === today ? "today" : ""} ${closedOn(d).length ? "closed" : ""}`} style={{ height: hours.length * HOUR }} aria-label={shortDay(d)} role="group">
+            <div key={d} className={`dcol ${d === today ? "today" : ""} ${closedOn(d).length ? "closed" : ""}`} style={{ height: hours.length * HOUR }} aria-label={shortDay(d)} role="group"
+              onDoubleClick={onSlot ? (ev) => {
+                if (ev.target !== ev.currentTarget) return;
+                // To the quarter hour under the pointer.
+                const y = ev.clientY - ev.currentTarget.getBoundingClientRect().top;
+                const m = Math.min(23 * 60 + 45, first * 60 + Math.floor((y / HOUR) * 4) * 15);
+                onSlot(d, `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
+              } : undefined}>
               {d === today && nowMin >= first * 60 && nowMin <= last * 60 && <div className="nowline" style={{ top: (nowMin - first * 60) * (HOUR / 60) }} aria-hidden="true" />}
               {byDay[i]!.map((e) => <Block key={e.s.id} e={e} first={first} single={single} past={d < today || (d === today && e.end <= nowMin)} staffView={staffView} />)}
             </div>
           ))}
         </div>
       </div>
+      {onSlot && <p className="calhint">Double-click an empty time to add a class there.</p>}
     </div>
   );
 }
