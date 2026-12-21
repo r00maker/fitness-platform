@@ -93,7 +93,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <button type="button" className="btn" onClick={() => void signOut()}>Sign out</button>
         </div>
       </nav>
-      <main id="main" className="main">
+      <main id="main" className={`main ${where.pathname.startsWith("/schedule") ? "full" : ""}`}>
         <TrialBar />
         {children}
       </main>
