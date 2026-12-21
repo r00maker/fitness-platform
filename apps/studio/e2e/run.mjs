@@ -110,12 +110,32 @@ try {
 
       // The schedule.
       await p.goto(`${APP}/schedule?view=week`);
-      await p.locator(label === "desk" ? ".wkcol" : ".crow").first().waitFor();
+      await p.locator(label === "desk" ? ".ev" : ".crow").first().waitFor();
       if (label === "desk") {
-        ok(`${label}: week in 7 columns`, (await p.locator(".wkcol").count()) === 7);
-        const widths = await p.locator(".wkcol").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
+        // Hour by hour, as in the preview: a column per day, each class placed at its time.
+        ok(`${label}: week hour by hour in 7 columns`, (await p.locator(".wgrid .dcol").count()) === 7 && (await p.locator(".wgrid .hr").count()) >= 16);
+        const widths = await p.locator(".dcol").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
         ok(`${label}: columns the same width (${widths.join(",")})`, Math.max(...widths) - Math.min(...widths) <= 2);
         ok(`${label}: each class shows who teaches`, /Ana/.test(await p.locator(".ev").first().innerText()));
+        // A 7am class sits one hour below 6am, a 12:30pm class six and a half (72px an hour).
+        const tops = await p.locator(".ev").evaluateAll((els) => els.map((e) => [e.querySelector(".et")?.textContent ?? "", parseFloat(e.style.top)]));
+        const at = (t) => tops.find(([x]) => x.trim() === t)?.[1];
+        ok(`${label}: classes placed at their time (${at("7am")}, ${at("12:30pm")})`, at("7am") === 72 && at("12:30pm") === 468);
+        ok(`${label}: today is marked, with the time now`, (await p.locator(".dh.today .dnum").count()) === 1 && (await p.locator(".dcol.today").count()) === 1);
+        ok(`${label}: full class names, never cut short`, await p.locator(".ev").evaluateAll((els) => els.every((e) => e.firstElementChild.scrollHeight <= e.firstElementChild.clientHeight + 1)));
+        // The class-type key filters.
+        const chips = p.locator(".legend .chip");
+        ok(`${label}: the class-type key`, (await chips.count()) >= 2);
+        const before = await p.locator(".ev").count();
+        const first = (await chips.first().innerText()).trim();
+        await chips.first().click();
+        await p.waitForFunction((n) => document.querySelectorAll(".ev").length !== n, before, { timeout: 3000 }).catch(() => {});
+        const names = await p.locator(".ev .en").allInnerTexts();
+        ok(`${label}: tapping a type shows only that type (${names.length} of ${before})`, names.length > 0 && names.length < before && names.every((n) => n.includes(first)) && /types=/.test(p.url()));
+        await chips.first().click();
+        await p.waitForFunction((n) => document.querySelectorAll(".ev").length === n, before, { timeout: 3000 }).catch(() => {});
+        ok(`${label}: tap again to show all`, (await p.locator(".ev").count()) === before);
+        await shot("week");
       } else ok(`${label}: week as a list on phones`, (await p.locator(".dayhead").count()) === 7);
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click();
       if (label === "desk") {
@@ -132,8 +152,11 @@ try {
       await shot("month");
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Day" }).click();
       await p.getByRole("button", { name: "Today" }).click();
-      await p.locator(".crow").first().waitFor();
-      ok(`${label}: day view lists today's classes`, (await p.locator(".crow").count()) >= 1);
+      await p.locator(".wgrid.single .ev").first().waitFor();
+      ok(`${label}: day view hour by hour, today's classes in it`, (await p.locator(".wgrid.single .ev").count()) >= 1 && (await p.locator(".nowline").count()) <= 1);
+      ok(`${label}: day view shows how full each class is`, /\d+\/\d+/.test(await p.locator(".wgrid.single .ev .evr").first().innerText()));
+      ok(`${label}: day view fits`, await noHScroll());
+      await shot("day");
 
       // The class starting soon: check-in.
       await p.goto(`${APP}/classes/${sessionId}`);
@@ -166,7 +189,7 @@ try {
       await p.getByRole("heading", { name: /Good (morning|afternoon|evening), Ana/ }).waitFor();
       ok(`${label}: instructor menu says My day and My schedule`, (await p.locator(".navitem").allInnerTexts()).join("|").includes("My day") && (await p.locator(".navitem").allInnerTexts()).join("|").includes("My schedule"));
       await p.goto(`${APP}/schedule?view=day`);
-      await p.locator(".crow").first().waitFor();
+      await p.locator(".wgrid.single .ev").first().waitFor();
       ok(`${label}: instructor's schedule has no instructor filter`, (await p.getByRole("combobox", { name: "Instructor" }).count()) === 0);
       await signOut();
 
