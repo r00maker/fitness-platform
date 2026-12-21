@@ -50,7 +50,7 @@ export const FIELDS = {
   editScope: { label: "Apply changes to", help: "Change just this class, this and all later classes in the series, or the whole series." },
 
   // Bookings
-  refundMethod: { label: "Refund", help: "Give the client their class credit back, refund their payment, or give nothing back." },
+  refundMethod: { label: "Refund", help: "Give the client their class back (a class credit), or nothing. Refund a payment in Stripe or on the Transactions page." },
   refundReason: { label: "Reason", help: "Kept on the client's history so your team knows why a refund was given." },
   attendance: { label: "Attendance", help: "Mark whether the client came. No-shows can be charged a fee if your policy allows it." },
   notifyClients: { label: "Tell clients", help: "Send booked clients an email and push notification about this change." },
@@ -268,7 +268,7 @@ export const OPTION_LABELS = {
   feedbackStatus: { new: "New", in_progress: "Replied", resolved: "Sorted" },
   waitlistModes: { both: "Clients choose", automatic: "Always book in automatically", manual: "Always ask first" },
   subApprovalMode: { automatic: "First to accept gets it", manual: "Admin chooses" },
-  refundMethod: { none: "No refund", credit: "Return class credit", original_payment: "Refund payment" },
+  refundMethod: { none: "Nothing back", credit: "Return class credit" },
   attendance: { unmarked: "Not marked", present: "Attended", no_show: "No-show" },
   editScope: { this: "This class only", following: "This and later classes", all: "Every class in the series" },
   bookingStatus: { confirmed: "Booked", cancelled: "Cancelled", late_cancelled: "Late cancel" },

@@ -5,7 +5,7 @@
  */
 import { and, eq, gt, lt, ne } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { FLAG_LIMITS, OPTION_LABELS, type RefundMethod } from "@studio/shared";
+import { FLAG_LIMITS, OPTION_LABELS, type ClassRefund } from "@studio/shared";
 import type { DbOrTx } from "../../db/client.js";
 import { bookings, classSessions, classTemplates, classTypeInstructors, classTypes, rooms, users } from "../../db/schema.js";
 import type { Flags } from "../../lib/flags.js";
@@ -195,14 +195,14 @@ export function checkShortNotice(flags: Flags, s: { sessionId: string; startsAt:
   }
 }
 
-export function checkCancellation(flags: Flags, s: { sessionId: string; booked: number; waitlisted: number; refund: RefundMethod; endsAt: Date; startsAt: Date; now: Date }) {
+export function checkCancellation(flags: Flags, s: { sessionId: string; booked: number; waitlisted: number; refund: ClassRefund; endsAt: Date; startsAt: Date; now: Date }) {
   if (s.booked > 0) {
     flags.confirm({
       code: "clients_affected",
       sessionId: s.sessionId,
       message: `${plural(s.booked, "booked client")} will be told the class is cancelled${s.refund === "none" ? "" : ` and given: ${OPTION_LABELS.refundMethod[s.refund].toLowerCase()}`}.`,
     });
-    if (s.refund === "none") flags.confirm({ code: "no_refund", sessionId: s.sessionId, message: "Booked clients won't get their class credit or payment back." });
+    if (s.refund === "none") flags.confirm({ code: "no_refund", sessionId: s.sessionId, message: "Booked clients won't get their class back." });
   }
   if (s.waitlisted > 0) flags.info({ code: "waitlist_affected", sessionId: s.sessionId, message: `${plural(s.waitlisted, "person", "people")} on the waitlist will be told.` });
   if (s.endsAt < s.now) flags.confirm({ code: "already_happened", sessionId: s.sessionId, message: "This class has already happened. Cancelling it now changes past records." });

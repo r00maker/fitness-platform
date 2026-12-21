@@ -133,7 +133,11 @@ describe("changes that affect people", () => {
   it("flags refunding the same booking twice", async () => {
     const { s, base } = await setup();
     const c = await s.owner.call("POST", "/sessions", { ...base, startTime: "09:00", instructorId: s.ana.id });
+    // A refund gives the class back to the pack it came from.
+    const plan = await s.owner.call("POST", "/package-plans", { name: "5-class pack", kind: "credits", credits: 5, priceCents: 15000, validityValue: 2, validityUnit: "months" });
+    await s.owner.call("POST", `/clients/${s.c1.id}/packages`, { planId: plan.body.id });
     const b = await s.c1.call("POST", "/bookings", { sessionId: c.body.id });
+    expect(b.body.payment).toBe("package");
     expect((await s.owner.call("POST", `/bookings/${b.body.id}/refund`, { method: "credit", reason: "Late start" })).status).toBe(200);
     const again = await s.owner.call("POST", `/bookings/${b.body.id}/refund`, { method: "credit", reason: "Late start" });
     expect(again.body.error.flags[0].code).toBe("already_refunded");

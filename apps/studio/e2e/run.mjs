@@ -339,6 +339,7 @@ try {
       await p.getByRole("button", { name: "Cancel class" }).waitFor();
       // Cancel it.
       await p.getByRole("button", { name: "Cancel class" }).click();
+      ok(`${label}: cancelling a class gives the class back or nothing, never money`, (await dialog.getByLabel("What booked clients get back").locator("option").allInnerTexts()).join("|") === "Their class back (credit returned)|Nothing back" && /Stripe or the Transactions page/.test(await dialog.innerText()));
       await dialog.getByLabel("Message to clients").fill("Sorry, the studio is being repaired.");
       await dialog.getByRole("button", { name: "Cancel class" }).click();
       await p.locator(".classhead .tag.bad").waitFor({ timeout: 8000 }).catch(() => {});

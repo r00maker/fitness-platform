@@ -322,7 +322,7 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
 
 /** Cancelling a class: what booked clients get back, a message for them, and (for a series) how many. */
 export function CancelClass({ c, onClose, onDone }: { c: { id: string; className: string; displayDate: string; localTime: string; seriesId: string | null; booked: number }; onClose(): void; onDone(msg: string): void }) {
-  const [refund, setRefund] = useState<"credit" | "original_payment" | "none">("credit");
+  const [refund, setRefund] = useState<"credit" | "none">("credit");
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<"this" | "following" | "all">("this");
   const [notify, setNotify] = useState(true);
@@ -339,9 +339,9 @@ export function CancelClass({ c, onClose, onDone }: { c: { id: string; className
         <label className="fld">What booked clients get back
           <select aria-label="What booked clients get back" value={refund} onChange={(e) => setRefund(e.target.value as typeof refund)}>
             <option value="credit">Their class back (credit returned)</option>
-            <option value="original_payment">A refund to how they paid</option>
             <option value="none">Nothing back</option>
           </select>
+          <span className="hint">To refund a payment, use Stripe or the Transactions page.</span>
         </label>
         <label className="fld">Message to clients
           <textarea aria-label="Message to clients" rows={4} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Ana is unwell today. We're sorry for the late notice. Your class has been returned, and you're welcome to book another this week." />

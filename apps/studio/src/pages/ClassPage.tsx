@@ -6,7 +6,7 @@ import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
-import { AddClient, CancelBooking, MoveBooking, RefundBooking, loadRules, type Booked, type Rules } from "../components/Bookings";
+import { AddClient, CancelBooking, MoveBooking, RefundBooking, canRefund, loadRules, type Booked, type Rules } from "../components/Bookings";
 
 type Attendance = "unmarked" | "present" | "no_show";
 interface RosterRow extends Booked {
@@ -137,7 +137,7 @@ export function ClassPage() {
                           {!ended ? <>
                             {r.bookedVia !== "classpass" && <button type="button" className="linkbtn" onClick={() => setAct({ kind: "move", r })}>Move</button>}
                             <button type="button" className="linkbtn danger" onClick={() => setAct({ kind: "cancel", r })}>Cancel booking</button>
-                          </> : r.payment !== "complimentary" && r.bookedVia !== "classpass" && <button type="button" className="linkbtn" onClick={() => setAct({ kind: "refund", r })}>Refund</button>}
+                          </> : canRefund(r) && <button type="button" className="linkbtn" onClick={() => setAct({ kind: "refund", r })}>Refund</button>}
                         </span>
                       )}
                     </div>

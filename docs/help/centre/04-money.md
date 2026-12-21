@@ -29,7 +29,7 @@ keywords: refund, money back, give class back, late fee, no-show fee, waive fee,
 ---
 Refunds are done by owners and admins only.
 
-**Give a class back:** use **Refund** on the booking in the class list.
+**Give a class back:** use **Refund** on the booking in the class list. The class goes back on the class pack it came from. Cancelling a booking or a class works the same way: the client gets the class back, or nothing. Money is never refunded from a class: refund the sale instead (below), or in Stripe.
 
 **Refund money** (a package, gift card, shop order or fee):
 

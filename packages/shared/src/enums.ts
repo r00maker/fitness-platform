@@ -258,8 +258,15 @@ export type FeeType = (typeof FEE_TYPES)[number];
 export const FEE_STATUSES = ["pending", "waived", "charged"] as const;
 export type FeeStatus = (typeof FEE_STATUSES)[number];
 
+/** Every kind of refund on record. "original_payment" rows are from before class refunds became credits only. */
 export const REFUND_METHODS = ["none", "credit", "original_payment"] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
+/**
+ * What cancelling or refunding a class can give back: the class (credit) or nothing.
+ * Money goes back through Stripe or the Transactions page (a sale's refund), never from a class.
+ */
+export const CLASS_REFUNDS = ["none", "credit"] as const;
+export type ClassRefund = (typeof CLASS_REFUNDS)[number];
 
 export const EDIT_SCOPES = ["this", "following", "all"] as const;
 export type EditScope = (typeof EDIT_SCOPES)[number];

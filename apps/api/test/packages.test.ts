@@ -273,6 +273,7 @@ describe("staff booking, cancelling, moving and refunding for clients", () => {
     const refund = await s.owner.call("POST", `/bookings/${moved.body.id}/refund`, { method: "credit", reason: "Instructor ran 20 minutes short", acknowledge: ["refund_after_attending"] });
     expect(refund.body).toMatchObject({ refunded: true, classReturnedToPackage: true });
     expect((await mine(s.c1))[0].creditsLeft).toBe(10);
+    expect(await outbox("booking.refunded")).toHaveLength(2);
 
     const comp = await s.owner.call("POST", "/bookings", { sessionId: await mk(), clientId: s.c2.id, complimentary: true });
     expect((await s.owner.call("POST", `/bookings/${comp.body.id}/refund`, { method: "credit", reason: "x" })).body.error.code).toBe("complimentary");

@@ -1,6 +1,6 @@
 import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
-import type { CreateSessionInput, EditScope, RefundMethod, SessionChanges, SessionFilter } from "@studio/shared";
+import type { CreateSessionInput, EditScope, ClassRefund, SessionChanges, SessionFilter } from "@studio/shared";
 import type { Db, DbOrTx } from "../../db/client.js";
 import {
   bookings,
@@ -707,7 +707,7 @@ export async function bulkUpdateSessions(
 // ---------------------------------------------------------------------------
 // Cancel / delete
 // ---------------------------------------------------------------------------
-type CancelOpts = { reason?: string; refund: RefundMethod; notifyClients: boolean };
+type CancelOpts = { reason?: string; refund: ClassRefund; notifyClients: boolean };
 
 /** Who a cancellation affected, for callers that send one combined message instead (closures). */
 export interface CancelledInfo {
