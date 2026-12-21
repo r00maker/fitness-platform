@@ -274,10 +274,12 @@ export function MoveBooking({ c, r, onClose, onDone }: { c: BookClass; r: Booked
   );
 }
 
-/** After the class: give the class back, or record a refund of the payment, without cancelling. */
+/**
+ * After the class: give the class back to the pack it came from, without cancelling (e.g. the
+ * class ran short). Only for class packs; payments are refunded in Stripe or on the Transactions page.
+ */
+export const canRefund = (r: Booked) => r.payment === "package" && r.packageKind === "credits";
 export function RefundBooking({ c, r, onClose, onDone }: { c: BookClass; r: Booked; onClose(): void; onDone(msg: string): void }) {
-  const credits = r.payment === "package" && r.packageKind === "credits";
-  const [method, setMethod] = useState<"credit" | "original_payment">(credits ? "credit" : "original_payment");
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const confirm = useConfirm();
@@ -285,25 +287,22 @@ export function RefundBooking({ c, r, onClose, onDone }: { c: BookClass; r: Book
     if (!reason.trim()) { setProblem("Add a short reason. It's kept on their history and included in the message to them."); return; }
     setProblem(null);
     void confirm.run(
-      (ack) => api("POST", `/bookings/${r.id}/refund`, { method, reason: reason.trim(), acknowledge: ack }),
-      () => onDone(method === "credit" ? `The class is back on ${r.firstName}'s ${r.packageName}.` : `Refund recorded for ${fullName(r)}.`),
+      (ack) => api("POST", `/bookings/${r.id}/refund`, { method: "credit", reason: reason.trim(), acknowledge: ack }),
+      () => onDone(`Refunded: the class is back on ${r.firstName}'s ${r.packageName}.`),
     );
   };
   return (
-    <Modal title={`Refund ${fullName(r)}`} onClose={onClose} onSubmit={save} footer={<>
+    <Modal title={`Refund ${fullName(r)}'s class`} onClose={onClose} onSubmit={save} footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy}>Refund</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy}>Give the class back</button>
     </>}>
-      <span className="hint">{c.className}, {c.displayDate} · {r.attendance === "present" ? "attended" : r.attendance === "no_show" ? "no-show" : "attendance not taken"} · paid with: {paidWith(r)}</span>
-      <fieldset className="plainset">
-        <legend className="sr">How to refund</legend>
-        {credits && <label className="check"><input type="radio" name="rf" checked={method === "credit"} onChange={() => setMethod("credit")} /> Give the class back to their {r.packageName}</label>}
-        <label className="check"><input type="radio" name="rf" checked={method === "original_payment"} onChange={() => setMethod("original_payment")} /> Refund the payment (recorded now; the money moves once online payments are on)</label>
-      </fieldset>
+      <span className="hint">{c.className}, {c.displayDate} · {r.attendance === "present" ? "attended" : r.attendance === "no_show" ? "no-show" : "attendance not taken"}</span>
+      <p style={{ margin: 0 }}>The class goes back on their <b>{r.packageName}</b>, and they're told by email and push.</p>
       <label className="fld">Reason
         <input type="text" aria-label="Reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Heating broken, class ran short" />
       </label>
       {problem && <Notice kind="error">{problem}</Notice>}
+      <span className="hint">To refund a payment, use Stripe or the Transactions page.</span>
       {confirm.node}
     </Modal>
   );

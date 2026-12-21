@@ -1,5 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
-import { can, type Attendance, type RefundMethod } from "@studio/shared";
+import { can, type Attendance, type ClassRefund, type RefundMethod } from "@studio/shared";
 import type { DbOrTx } from "../../db/client.js";
 import { bookings, classSessions, classTypes, fees, refunds, waitlistEntries } from "../../db/schema.js";
 import type { Flags } from "../../lib/flags.js";
@@ -273,7 +273,7 @@ export async function cancelBooking(
   tx: DbOrTx,
   auth: AuthContext,
   bookingId: string,
-  input: { refund?: RefundMethod; reason?: string; notifyClient: boolean; lateCancel?: boolean; chargeLateFee?: boolean },
+  input: { refund?: ClassRefund; reason?: string; notifyClient: boolean; lateCancel?: boolean; chargeLateFee?: boolean },
   flags: Flags,
   now = new Date(),
 ) {
@@ -396,8 +396,11 @@ export async function moveBooking(tx: DbOrTx, auth: AuthContext, bookingId: stri
   return { ...moved, source: "moved" as const };
 }
 
-/** Refund without cancelling – e.g. after the class, if something went wrong. */
-export async function refundBooking(tx: DbOrTx, auth: AuthContext, bookingId: string, input: { method: Exclude<RefundMethod, "none">; amountCents?: number; reason: string }, flags: Flags) {
+/**
+ * Refund without cancelling – e.g. after the class, if something went wrong. It gives the class
+ * back to the pack it came from; money is refunded in Stripe or on the Transactions page instead.
+ */
+export async function refundBooking(tx: DbOrTx, auth: AuthContext, bookingId: string, input: { method: "credit"; reason: string }, flags: Flags) {
   if (!isBookingManager(auth)) throw forbidden("Only admins can give refunds.");
   const booking = await getBooking(tx, auth.orgId, bookingId);
   const previous = await tx.select().from(refunds).where(eq(refunds.bookingId, booking.id));
@@ -406,9 +409,12 @@ export async function refundBooking(tx: DbOrTx, auth: AuthContext, bookingId: st
   }
   if (booking.attendance === "present") flags.info({ code: "refund_after_attending", message: "This client was marked as attended." });
   if (booking.payment === "complimentary") throw badRequest("complimentary", "This class was complimentary, so there's nothing to refund.");
-  await recordRefund(tx, auth, booking, input.method, input);
+  const noClass = "so there's no class to give back. To refund a payment, use Stripe or the Transactions page.";
+  if (booking.payment !== "package" || !booking.clientPackageId) throw badRequest("no_class_to_return", `This class wasn't paid for with a class pack, ${noClass}`);
+  await recordRefund(tx, auth, booking, "credit", input);
   const org = await getOrg(tx, auth.orgId);
-  const credit = input.method === "credit" ? await returnCredit(tx, org, booking, "refunded", auth.userId, input.reason, flags) : { returned: false };
+  const credit = await returnCredit(tx, org, booking, "refunded", auth.userId, input.reason, flags);
+  if (!credit.returned) throw badRequest("no_class_to_return", `This class was booked with ${credit.packageName ?? "a package"}, which is unlimited, ${noClass}`);
   await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "booking.refunded", entityType: "booking", entityId: booking.id, details: input });
   const info = await describeSession(tx, await getSession(tx, auth.orgId, booking.sessionId));
   await notify(tx, { orgId: auth.orgId, userIds: [booking.clientId], template: "booking.refunded", data: { ...info, bookingId: booking.id, reason: input.reason, refundNote: refundNote(input.method) } });

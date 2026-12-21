@@ -200,7 +200,7 @@ Owners and admins add days the studio is closed under **Setup, Closures & holida
 
 **What happens:**
 
-- **Classes on those days are cancelled** in one go. Everyone booked or waiting gets **one** message listing all their cancelled classes, not one per class. You choose the refund; class credit back is the usual choice.
+- **Classes on those days are cancelled** in one go. Everyone booked or waiting gets **one** message listing all their cancelled classes, not one per class. You choose whether they get the class back (the usual choice) or nothing. To refund money, refund the sale under **Money, Sales**.
 - **Want to keep the classes?** (For example, a special event on a holiday.) Untick **Cancel the classes already on these days**.
 - **Repeating classes skip closed days** from then on. A course with a set number of classes still gets all of them: the missed class is added at the end.
 - **Closed days are shaded and named** on the schedule, for staff and clients.

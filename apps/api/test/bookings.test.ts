@@ -48,17 +48,29 @@ describe("booking", () => {
     expect(await outbox("booking.moved")).toHaveLength(2);
 
     const b2 = await s.c2.call("POST", "/bookings", { sessionId });
-    const cancel = await s.owner.call("POST", `/bookings/${b2.body.id}/cancel`, { refund: "original_payment", reason: "Injury" });
-    expect(cancel.body.refund).toBe("original_payment");
+    // Cancelling gives the class back or nothing: money is refunded in Stripe or on the Transactions page.
+    const payment = await s.owner.call("POST", `/bookings/${b2.body.id}/cancel`, { refund: "original_payment", reason: "Injury" });
+    expect(payment.status).toBe(400);
+    expect(JSON.stringify(payment.body.error)).toMatch(/Transactions page/);
+    const cancel = await s.owner.call("POST", `/bookings/${b2.body.id}/cancel`, { refund: "credit", reason: "Injury" });
+    expect(cancel.body.refund).toBe("credit");
     expect(await db.select().from(refunds).where(eq(refunds.bookingId, b2.body.id))).toHaveLength(1);
+    // Cancelling a class works the same way.
+    const whole = await s.owner.call("POST", `/sessions/${other.body.id}/cancel`, { refund: "original_payment" });
+    expect(whole.status).toBe(400);
   });
 
-  it("refunds after a class without cancelling", async () => {
+  it("refunds after a class only give a class back to a pack", async () => {
     const { s, b1 } = await fullClass(5);
-    const res = await s.owner.call("POST", `/bookings/${b1.body.id}/refund`, { method: "credit", reason: "Heating broken" });
-    expect(res.status).toBe(200);
-    expect(await outbox("booking.refunded")).toHaveLength(2);
+    // b1 was booked without a package (pay at the studio), so there's no class to give back.
+    const res = await s.owner.call("POST", `/bookings/${b1.body.id}/refund`, { reason: "Heating broken" });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatchObject({ code: "no_class_to_return" });
+    expect(res.body.error.message).toMatch(/Stripe or the Transactions page/);
+    expect((await s.owner.call("POST", `/bookings/${b1.body.id}/refund`, { method: "original_payment", reason: "x" })).status).toBe(400);
+    expect(await db.select().from(refunds).where(eq(refunds.bookingId, b1.body.id))).toHaveLength(0);
   });
+
 
   it("clients cancelling late lose the credit", async () => {
     const { s, b1 } = await fullClass(5, minutesFromNow(120));

@@ -2336,7 +2336,7 @@ body.bp-on { overflow: hidden }
     waitlist: "When the class is full, clients can queue for a spot that opens up.",
     mode: "“Book me in automatically” takes the spot for you. “Ask me first” holds it for 10 minutes so you can confirm.",
     expiry: "If you haven't got a spot by this long before class, we'll take you off the waitlist so you're not booked last-minute.",
-    refund: "Give the client their class credit back, refund their payment, or give nothing back.",
+    refund: "Give the client their class back (a class credit), or nothing. To refund money, refund the sale under Money, Sales, or in Stripe.",
     cover: "Tick if this instructor is standing in for the usual instructor. The calendar shows them as cover, and the usual instructor stays on future classes.",
     scope: "Change just this class, this and all later classes in the series, or the whole series.",
     message: "Shared with booked and waitlisted clients in the cancellation email and push notification.",
@@ -3252,7 +3252,7 @@ body.bp-on { overflow: hidden }
         <dt>Phone</dt><dd>${esc(c.phone)}</dd>
         <dt>Email</dt><dd class="wrap">${esc(c.email)}</dd>
         <dt>Tags</dt><dd><span class="tags">${tags.map((t) => `<span class="ctag" style="--c:${t.color}">${esc(t.name)}</span>`).join("") || '<span class="hint">None</span>'}${canTag ? `<button type="button" class="tagbtn" data-tags="${r.ci}">${tags.length ? "Edit" : "+ Tag"}</button>` : ""}</span></dd>
-        ${role === "admin" ? `<dt></dt><dd class="inline2">${s.end > NOW ? `<button type="button" class="btn" data-bk="move:${r.ci}" data-help="Move this client to another class. Their package is used for the new class.">Move</button><button type="button" class="btn danger" data-bk="cancel:${r.ci}" data-help="Cancel this client's booking. You choose whether they get their class back and whether a late fee applies.">Cancel booking</button>` : `<button type="button" class="btn" data-bk="refund:${r.ci}" data-help="Give the class back after it's happened, e.g. if something went wrong.">Refund</button>`}</dd>` : ""}
+        ${role === "admin" ? `<dt></dt><dd class="inline2">${s.end > NOW ? `<button type="button" class="btn" data-bk="move:${r.ci}" data-help="Move this client to another class. Their package is used for the new class.">Move</button><button type="button" class="btn danger" data-bk="cancel:${r.ci}" data-help="Cancel this client's booking. You choose whether they get their class back and whether a late fee applies.">Cancel booking</button>` : (r.pay?.kind === "package" && CPKG.find((x) => x.id === r.pay.pkg)?.kind === "credits" ? `<button type="button" class="btn" data-bk="refund:${r.ci}" data-help="Give the class back to their class pack after it's happened, e.g. if something went wrong. To refund money, refund the sale.">Refund</button>` : "")}</dd>` : ""}
       </dl>` : "";
     return `<div class="rrow2 ${open ? "open" : ""} ${missing ? "nowaiver" : ""}">
       ${avatar(c)}
@@ -3398,24 +3398,23 @@ body.bp-on { overflow: hidden }
     };
   }
 
-  /** After the class: give the class back (or refund the payment) without cancelling. */
+  /** After the class: give the class back to their class pack without cancelling. Money is refunded from the sale, never from a class. */
   function openRefund(s, ci) {
     const r = s.roster.find((x) => x.ci === ci), c = CLIENTS[ci];
     const pk = r.pay?.kind === "package" ? CPKG.find((x) => x.id === r.pay.pkg) : null;
-    if (r.pay?.kind === "complimentary") { toast("This class was complimentary, so there's nothing to refund."); return; }
+    if (!pk || pk.kind !== "credits") { toast("Only classes paid with a class pack can be given back. To refund money, refund the sale."); return; }
     $("#modalRoot").innerHTML = `<div class="modal-wrap" data-mclose><form class="modal" id="rfForm" role="dialog" aria-modal="true" aria-labelledby="rfTitle">
-      <header><h2 id="rfTitle">Refund ${esc(c.name)}</h2></header>
+      <header><h2 id="rfTitle">Refund ${esc(c.name)}'s class</h2></header>
       <div class="mb"><span class="hint">${esc(TYPES[s.type].name)}, ${fmtDay(s.start)} · ${r.att === "present" ? "attended" : r.att === "no_show" ? "no-show" : "attendance not taken"} · paid with: ${esc(payText(r))}</span>
         ${r.refunded ? alertBox("warn", "Already refunded", `This booking was refunded on ${esc(r.refunded)}.`) : ""}
-        ${pk && pk.kind === "credits" ? `<label class="opt" for="rfCredit"><input type="radio" name="rf" id="rfCredit" value="credit" checked><div><b>Give the class back</b><span>It goes back on their ${esc(pk.name)}${pkgState(pk) === "expired" ? ", which has expired: extend it from their profile if they're to use it" : ""}.</span></div></label>` : ""}
-        <label class="opt" for="rfPay"><input type="radio" name="rf" id="rfPay" value="payment" ${pk && pk.kind === "credits" ? "" : "checked"}><div><b>Refund the payment</b><span>Recorded now; the money moves once payments are switched on.</span></div></label>
+        <p>The class goes back on their <b>${esc(pk.name)}</b>${pkgState(pk) === "expired" ? ", which has expired: extend it from their profile if they're to use it" : ""}, and they're told by email and push.</p>
+        <span class="hint">To refund money, refund the sale under Money, Sales, or in Stripe.</span>
         <div class="field"><label for="rfReason">Reason</label><input id="rfReason" type="text" maxlength="500" placeholder="e.g. Heating broken, class ran short"></div></div>
-      <footer><button type="button" class="btn ghost" data-mclose>Cancel</button><button type="submit" class="btn primary">Refund</button></footer></form></div>`;
+      <footer><button type="button" class="btn ghost" data-mclose>Cancel</button><button type="submit" class="btn primary">Give the class back</button></footer></form></div>`;
     $("#rfForm").onsubmit = (e) => {
       e.preventDefault();
       if (!$("#rfReason").value.trim()) { toast("Add a short reason."); return; }
-      const how = document.querySelector('input[name="rf"]:checked').value;
-      const back = how === "credit" ? giveBack(r, s, "Refunded") : null;
+      const back = giveBack(r, s, "Refunded");
       r.refunded = fmtDay(NOW);
       closeModal(); renderDrawer();
       toast(back ? `Refunded: the class is back on ${firstName(c.name)}'s ${back.name}.` : "Refund recorded.");
@@ -4229,7 +4228,7 @@ body.bp-on { overflow: hidden }
     $("#modalRoot").innerHTML = `<div class="modal-wrap" data-mclose><form class="modal" id="bcForm" role="dialog" aria-modal="true" aria-labelledby="bcTitle">
       <header><h2 id="bcTitle">Cancel ${plural(picked.length, "class", "classes")}</h2></header>
       <div class="mb">
-        <div class="field"><label for="bcRefund">Refund ${tip("refund")}</label><select id="bcRefund"><option value="credit">Return class credit</option><option value="payment">Refund payment</option><option value="none">No refund</option></select></div>
+        <div class="field"><label for="bcRefund">Refund ${tip("refund")}</label><select id="bcRefund"><option value="credit">Return class credit</option><option value="none">No refund</option></select></div>
         ${messageField("bcReason")}
       </div>
       <footer><button type="button" class="btn ghost" data-mclose>Keep classes</button><button type="submit" class="btn primary">Cancel classes</button></footer></form></div>`;
@@ -4238,8 +4237,8 @@ body.bp-on { overflow: hidden }
       e.preventDefault();
       const refund = $("#bcRefund").value;
       const flags = [];
-      if (booked) flags.push({ level: "confirm", title: "Booked clients will be affected", msg: `${plural(booked, "booked client")} across ${plural(picked.length, "class", "classes")} will be told${refund === "none" ? "" : ` and given: ${refund === "credit" ? "return class credit" : "refund payment"}`}.` });
-      if (booked && refund === "none") flags.push({ level: "confirm", title: "No refund", msg: "Booked clients won't get their class credit or payment back." });
+      if (booked) flags.push({ level: "confirm", title: "Booked clients will be affected", msg: `${plural(booked, "booked client")} across ${plural(picked.length, "class", "classes")} will be told${refund === "none" ? "" : ` and given: ${refund === "credit" ? "return class credit" : ""}`}.` });
+      if (booked && refund === "none") flags.push({ level: "confirm", title: "No refund", msg: "Booked clients won't get their class back." });
       if (picked.length > 20) flags.push({ level: "confirm", title: "Lots of classes at once", msg: `This will cancel ${picked.length} classes.` });
       closeModal();
       confirmFlags(flags, {
@@ -4278,7 +4277,7 @@ body.bp-on { overflow: hidden }
       $("#modalRoot").innerHTML = `<div class="modal-wrap" data-mclose><form class="modal" id="cancelForm" role="dialog" aria-modal="true" aria-labelledby="cTitle">
         <header><h2 id="cTitle">Cancel ${esc(TYPES[s.type].name)}, ${fmtDay(s.start)} ${clock(s.start)}</h2></header>
         <div class="mb">
-          <div class="field"><label for="cRefund">Refund ${tip("refund")}</label><select id="cRefund"><option value="credit">Return class credit</option><option value="payment">Refund payment</option><option value="none">No refund</option></select></div>
+          <div class="field"><label for="cRefund">Refund ${tip("refund")}</label><select id="cRefund"><option value="credit">Return class credit</option><option value="none">No refund</option></select></div>
           ${messageField("cReason")}
           ${s.series ? `<div class="field"><label for="cScope">Apply to</label><select id="cScope"><option>This class only</option><option>This and later classes</option><option>Every class in the series</option></select></div>` : ""}
         </div>
@@ -4289,10 +4288,10 @@ body.bp-on { overflow: hidden }
         e.preventDefault();
         const refund = $("#cRefund").value;
         const why = ($("#cReason")?.value || "").trim();
-        const label = { credit: "return class credit", payment: "refund payment", none: "" }[refund];
+        const label = { credit: "return class credit", none: "" }[refund];
         const flags = [];
         if (s.roster.length) flags.push({ level: "confirm", title: "Booked clients will be affected", msg: `${plural(s.roster.length, "booked client")} will be told the class is cancelled${refund === "none" ? "" : ` and given: ${label}`}.` });
-        if (s.roster.length && refund === "none") flags.push({ level: "confirm", title: "No refund", msg: "Booked clients won't get their class credit or payment back." });
+        if (s.roster.length && refund === "none") flags.push({ level: "confirm", title: "No refund", msg: "Booked clients won't get their class back." });
         if (s.end < NOW) flags.push({ level: "confirm", title: "Class has already happened", msg: "This class has already happened. Cancelling it now changes past records." });
         if (s.waitlist.length) flags.push({ level: "info", msg: `${plural(s.waitlist.length, "person", "people")} on the waitlist will be told.` });
         closeModal();
@@ -10341,7 +10340,7 @@ body.bp-on { overflow: hidden }
         <div class="two" style="grid-template-columns:1fr 1fr"><label class="fl">First day closed<input type="date" id="clS" value="${d.start}" min="${ymd(NOW)}"></label><label class="fl">Last day closed<input type="date" id="clE" value="${d.end}" min="${d.start || ymd(NOW)}"></label></div>`}
         <label class="fl">Message to clients <span class="h">(optional)</span> ${tip("closureMessage")}<textarea id="clM" rows="2" maxlength="500" placeholder="e.g. Back on Monday!">${esc(d.msg || "")}</textarea></label>
         ${cur ? "" : `<label class="check"><input type="checkbox" id="clC" ${d.cancel ? "checked" : ""}> Cancel the classes already on these days ${tip("closureCancel")}</label>
-        ${d.cancel ? `<div class="two" style="grid-template-columns:1fr 1fr;margin-left:26px"><label class="fl">Refund ${tip("refund")}<select id="clR"><option value="credit" ${d.refund === "credit" ? "selected" : ""}>Return class credit</option><option value="payment" ${d.refund === "payment" ? "selected" : ""}>Refund payment</option><option value="none" ${d.refund === "none" ? "selected" : ""}>No refund</option></select></label>
+        ${d.cancel ? `<div class="two" style="grid-template-columns:1fr 1fr;margin-left:26px"><label class="fl">Refund ${tip("refund")}<select id="clR"><option value="credit" ${d.refund === "credit" ? "selected" : ""}>Return class credit</option><option value="none" ${d.refund === "none" ? "selected" : ""}>No refund</option></select></label>
           <label class="check" style="align-self:end"><input type="checkbox" id="clT" ${d.notify ? "checked" : ""}> Tell clients</label></div>` : ""}
         <div id="clSum">${clSummary(d)}</div>`}
       </div><footer><button type="button" class="btn ghost" data-mclose>Cancel</button><button type="submit" class="btn primary">${cur ? "Save" : "Add closure"}</button></footer></form></div>`;

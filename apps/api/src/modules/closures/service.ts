@@ -7,7 +7,7 @@
  *  - Removing a closure puts back the recurring classes it left out. Classes it cancelled
  *    stay cancelled, because bookings were refunded and people were told.
  */
-import { FLAG_CODES, type RefundMethod } from "@studio/shared";
+import { FLAG_CODES, type ClassRefund } from "@studio/shared";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { DbOrTx } from "../../db/client.js";
 import { classSeries, classSessions, closures, locations, waitlistEntries, bookings } from "../../db/schema.js";
@@ -113,7 +113,7 @@ function classesText(classes: number, people: number) {
 export async function createClosure(
   tx: DbOrTx,
   auth: AuthContext,
-  input: Span & { name: string; message?: string | null; cancelClasses: boolean; refund: RefundMethod; notifyClients: boolean },
+  input: Span & { name: string; message?: string | null; cancelClasses: boolean; refund: ClassRefund; notifyClients: boolean },
   flags: Flags,
   now = new Date(),
 ) {
@@ -146,7 +146,7 @@ export async function createClosure(
 }
 
 /** One message per person, listing all their cancelled classes. */
-async function tellPeople(tx: DbOrTx, auth: AuthContext, closure: ClosureRow, affected: CancelledInfo[], opts: { refund: RefundMethod; notifyClients: boolean }) {
+async function tellPeople(tx: DbOrTx, auth: AuthContext, closure: ClosureRow, affected: CancelledInfo[], opts: { refund: ClassRefund; notifyClients: boolean }) {
   const byPerson = new Map<string, { role: "booked" | "waitlist" | "teaching"; items: string[] }>();
   const add = (userId: string | null, role: "booked" | "waitlist" | "teaching", item: string) => {
     if (!userId) return;

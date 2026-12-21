@@ -28,7 +28,7 @@ import {
   CALENDAR_VIEWS,
   CLASS_TYPE_KINDS,
   EDIT_SCOPES,
-  REFUND_METHODS,
+  CLASS_REFUNDS,
   SUB_APPROVAL_MODES,
   TIMES_OF_DAY,
   WAITLIST_MODES,
@@ -37,6 +37,9 @@ import {
   FEEDBACK_STATUSES,
   REVIEW_SNOOZE_WEEKS,
 } from "./enums.js";
+
+/** Cancelling or refunding a class gives the class back, or nothing. Payments are refunded in Stripe or on the Transactions page. */
+const classRefund = z.enum(CLASS_REFUNDS, { error: "Cancelling a class can give the class back (a class credit) or nothing. Refund a payment in Stripe or on the Transactions page." });
 
 export const id = z.uuid({ message: "That ID doesn't look right." });
 export const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Pick a colour (like #4F46E5).");
@@ -307,7 +310,7 @@ export const bulkUpdateSessions = z.object({
 export const cancelSession = z.object({
   /** Shared with booked clients in the cancellation email and push. */
   reason: z.string().max(1000, "Keep the message under 1,000 characters.").optional(),
-  refund: z.enum(REFUND_METHODS).default("credit"),
+  refund: classRefund.default("credit"),
   notifyClients: z.boolean().default(true),
   scope: z.enum(EDIT_SCOPES).default("this"),
   acknowledge,
@@ -480,7 +483,7 @@ export const createClosure = z
     message: z.string().trim().max(500, "Keep the message under 500 characters.").nullish(),
     /** Cancel the classes already on these days (default). Off keeps them, e.g. for a special event. */
     cancelClasses: z.boolean().default(true),
-    refund: z.enum(REFUND_METHODS).default("credit"),
+    refund: classRefund.default("credit"),
     notifyClients: z.boolean().default(true),
     acknowledge,
   })
@@ -589,7 +592,7 @@ export const createBooking = z.object({
 });
 export const cancelBooking = z.object({
   /** Left out = the studio's policy (credit back, unless it's a late cancellation). */
-  refund: z.enum(REFUND_METHODS).optional(),
+  refund: classRefund.optional(),
   /** Staff only. Left out = late if inside the late-cancellation window. */
   lateCancel: z.boolean().optional(),
   /** Staff only, for late cancellations. Left out = charge it if the studio charges one. */
@@ -599,9 +602,9 @@ export const cancelBooking = z.object({
   acknowledge,
 });
 export const moveBooking = z.object({ targetSessionId: id, notifyClient: z.boolean().default(true), acknowledge });
+/** After a class: give the class back to the pack it came from. (Payments are refunded in Stripe or on the Transactions page.) */
 export const refundBooking = z.object({
-  method: z.enum(REFUND_METHODS).exclude(["none"]),
-  amountCents: z.number().int().min(1).optional(),
+  method: z.literal("credit", { error: "A class refund gives the class back to their pack. Refund a payment in Stripe or on the Transactions page." }).default("credit"),
   reason: z.string().min(1, "Add a short reason.").max(500),
   acknowledge,
 });
