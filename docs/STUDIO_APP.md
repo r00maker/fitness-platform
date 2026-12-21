@@ -4,7 +4,7 @@
 
 Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React Router, with no state library. Each page loads what it shows from the API, and the API decides what each role may see and do.
 
-## What's built (stage 1)
+## What's built (stages 1 and 2a)
 
 | Address | What |
 |---|---|
@@ -12,18 +12,25 @@ Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React
 | (signed in, no studio chosen) | **Which studio**, for people on more than one team. Someone who's only a client is told to use the studio's app; someone on no team is told to ask their owner for an invitation, or to book a walkthrough if they're new to Skedoo. |
 | `/` | **Home** (instructors: **My day**). Today (people booked, how full, up next), today's classes with what needs doing, needs attention, the week ahead, and how it's going. On phones, what needs attention comes straight after Today. |
 | `/schedule` | **Schedule** (instructors: **My schedule**, their own classes only). Day, week and month, location and instructor filters, Show cancelled, and the class-type key (tap a type to show only it). It looks like the preview: the week (on computers) and the day are hour by hour, each class placed at its time and as tall as it is long, side by side when they overlap, with the red line for now. A class's full name always shows (names wrap; a short block drops its second line, then grows over the grid). Week blocks show the time, name, who teaches and how full; day blocks add the room and a fill bar. Warnings (double-booked, no instructor) show as a small mark. The month grid shows each class's time and teacher. Phones get the week as a list and the month as a grid of days with dots and the chosen day's classes. The view, date, filters and types are in the address. The schedule uses the whole width of the screen, ultrawide included; Home and a class's page stop at 1680px, centred, so lists stay easy to read. |
-| `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. |
+| `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. Owners and admins also get **Edit**, **Duplicate to next week** and **Cancel class**. |
 
 On every page:
 - **The menu:** on the left on computers, behind ☰ on phones. It holds the pages above, **Help centre** (a signed 12-hour link from `GET /help/link`, in a new tab), the studio switcher (for people on more than one team), and Sign out.
 - **The trial bar,** while the studio is on a free trial: days left and what the trial doesn't include.
+
+**Adding and changing classes (owners and admins; `components/ClassForm.tsx`).** The preview's class form, as a dialog on computers and a sheet from the bottom on phones. It opens from **+ New class** on Home and the Schedule, or by double-clicking an empty time on the week or day (that day, to the quarter hour).
+- **New class:** start from a template (most details filled in) or none (choose the length); the class, date, start, instructor (or TBC), room (or anywhere at a location), spots, waitlist, ClassPass spots, and cancelling automatically if not enough people book. **Repeat** every week, 2 weeks or 4 weeks on chosen days, ending after a number of classes, on a date, or keeping going; the form says how many classes it will make and when. One class is `POST /sessions`; a repeat is `POST /series`, which skips days the studio is closed.
+- **Edit** (from a class's page): the same fields, without the template and repeat. Moving the start keeps the length. A new instructor can be marked as covering. For a repeating class, choose this class only, this and later ones, or every upcoming one. Only what changed is sent (`PATCH /sessions/:id`); anyone booked is told by the API.
+- **Duplicate to next week:** the same class seven days on (`POST /sessions/:id/duplicate`).
+- **Cancel class:** what booked clients get back (their class, a refund to how they paid, or nothing), a message for them, whether to tell them, and for a repeating class how many to cancel (`POST /sessions/:id/cancel`).
+- The form checks the obvious first (spots, the room's limit, ClassPass and the auto-cancel minimum within the spots). Everything else, such as clashes, a possible duplicate or people already booked, is asked by the API in its own words.
 
 **Anything unusual is asked first.** When the API asks before doing something unusual (`needs_confirmation`, such as checking everyone in before the class has started), the app shows the API's own words with **Yes, go ahead** and **No**. Yes sends the action again with that question answered (`components/Confirm.tsx`).
 
 ## Next (stage 2 and on)
 
 The menu says more pages are on the way. In order:
-1. Adding and changing classes: the class form, repeats and templates.
+1. ~~Adding and changing classes~~ (done). Still to come for classes: dragging a class to a new time, Edit many, Arrange cover, and appointments.
 2. Booking a client in, moving and cancelling bookings.
 3. Clients.
 4. Cover requests.
@@ -58,16 +65,17 @@ It expects the API on `http://localhost:3000`, and dev sign-in when `VITE_AUTH` 
 pnpm --filter @studio/studio e2e
 ```
 
-`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 54 checks:
+`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 95 checks:
 - **The owner:**
   - Home, with up next and the week ahead;
   - the week filling the screen at 1280, 1920, 2560 and 3440px wide (Home centred at a reading width);
   - the week hour by hour in equal columns, classes placed at their time, full names, the class-type key filtering and clearing; or as a list on phones;
   - the month in whole weeks with time and teacher, or as the phone grid;
   - the day view, hour by hour, with how full each class is;
-  - a class starting in 30 minutes: check in, undo, then everyone at once, asked first because it hasn't started;
+  - a class starting soon: check in, undo, then everyone at once, asked first because it hasn't started;
+  - adding a class (it shows straight away), a weekly class making 3 a week apart, editing the time (the length is kept), duplicating to next week, cancelling, and double-clicking 2pm to open the form at 2pm that day; the form fits the screen (a sheet on phones);
   - Help centre opening, signed in.
-- **The instructor:** My day and My schedule, with no instructor filter.
+- **The instructor:** My day and My schedule, with no instructor filter; no New class, and no Edit or Cancel on a class.
 - **A client's account:** pointed to the studio's app.
 - **A new trial studio:** the trial bar.
 

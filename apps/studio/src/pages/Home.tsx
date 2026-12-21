@@ -4,6 +4,7 @@ import { api, type ApiError } from "../lib/api";
 import { clock, longDay, plural, shortDay } from "../lib/format";
 import { useSession } from "../lib/session";
 import { Notice } from "../components/ui";
+import { ClassForm } from "../components/ClassForm";
 
 interface TodayClass {
   id: string; localTime: string; localEndTime: string; className: string; color: string; where: string;
@@ -31,6 +32,7 @@ export function Home() {
   const [d, setD] = useState<Dashboard | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const go = useNavigate();
+  const [adding, setAdding] = useState(false);
   useEffect(() => { api<Dashboard>("GET", "/dashboard").then(setD, (e: ApiError) => setErr(e.message)); }, [studio?.id]);
   if (err) return <Notice kind="error" title="Home didn't load">{err}</Notice>;
   if (!d) return <p className="loading">Loading…</p>;
@@ -43,7 +45,9 @@ export function Home() {
           <h1>Good {d.greeting.partOfDay}{d.greeting.firstName ? `, ${d.greeting.firstName}` : ""}</h1>
           <p className="muted">{longDay(d.today.date)}</p>
         </div>
+        {(studio?.role === "owner" || studio?.role === "admin") && <button type="button" className="btn primary" onClick={() => setAdding(true)}>+ New class</button>}
       </div>
+      {adding && <ClassForm preset={{ date: d.today.date }} onClose={() => setAdding(false)} onDone={(r) => go(`/schedule?view=week&date=${r.date}`)} />}
       <div className="homegrid">
         <div>
           <section className="card o1" aria-labelledby="todayT">

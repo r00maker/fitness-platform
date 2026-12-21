@@ -20,7 +20,12 @@ export function useConfirm() {
         done?.();
       } catch (e) {
         if (e instanceof ApiError && e.needsConfirmation && e.details.flags?.length) setAsk({ flags: e.details.flags, retry: (more) => attempt([...ack, ...more]) });
-        else { setAsk(null); setError((e as Error).message); }
+        else {
+          setAsk(null);
+          // Field problems ("The class only has 8 spots…") say more than "Some details need fixing."
+          const fields = e instanceof ApiError && e.details.fields ? Object.values(e.details.fields) : [];
+          setError([(e as Error).message, ...fields].join(" "));
+        }
       } finally {
         setBusy(false);
       }
@@ -30,7 +35,7 @@ export function useConfirm() {
   const node = ask ? (
     <div className="notice warn" role="alertdialog" aria-labelledby="cfT" aria-describedby="cfD">
       <b id="cfT">{ask.flags[0]?.title ?? "Please check"}</b>
-      <span id="cfD">{ask.flags.map((f) => <span key={f.code} style={{ display: "block" }}>{f.message}</span>)}</span>
+      <span id="cfD">{[...new Set(ask.flags.map((f) => f.message))].map((m) => <span key={m} style={{ display: "block" }}>{m}</span>)}</span>
       <span className="row" style={{ marginTop: 6 }}>
         <button type="button" className="btn primary" disabled={busy} onClick={() => void ask.retry(ask.flags.map((f) => f.code))}>Yes, go ahead</button>
         <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>No</button>

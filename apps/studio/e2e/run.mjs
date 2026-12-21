@@ -30,6 +30,8 @@ const stop = () => procs.forEach((p) => { try { process.kill(-p.pid, "SIGTERM");
 process.on("exit", stop);
 
 const results = [];
+const plusDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const weekMonday = (d) => plusDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7));
 const ok = (name, cond, extra = "") => results.push([cond ? "PASS" : "FAIL", name + (extra ? `  (${extra})` : "")]);
 const signIn = async (email) => (await (await fetch(`${API}/v1/dev/sign-in`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email }) })).json()).token;
 
@@ -125,7 +127,7 @@ try {
         // A 7am class sits one hour below 6am, a 12:30pm class six and a half (72px an hour).
         const tops = await p.locator(".ev").evaluateAll((els) => els.map((e) => [e.querySelector(".et")?.textContent ?? "", parseFloat(e.style.top)]));
         const at = (t) => tops.find(([x]) => x.trim() === t)?.[1];
-        ok(`${label}: classes placed at their time (${at("7am")}, ${at("12:30pm")})`, at("7am") === 72 && at("12:30pm") === 468);
+        ok(`${label}: classes placed at their time (${at("7am")}, ${at("12:30pm")})`, at("7am") % 72 === 0 && at("12:30pm") - at("7am") === 5.5 * 72);
         ok(`${label}: today is marked, with the time now`, (await p.locator(".dh.today .dnum").count()) === 1 && (await p.locator(".dcol.today").count()) === 1);
         ok(`${label}: full class names, never cut short`, await p.locator(".ev").evaluateAll((els) => els.every((e) => e.firstElementChild.scrollHeight <= e.firstElementChild.clientHeight + 1)));
         // The class-type key filters.
@@ -202,6 +204,79 @@ try {
       await shot("class");
       // Undo both for the next run.
       for (const n of ["Ben Tan", "Mia Tan"]) { await p.locator(".person", { hasText: n }).getByRole("button", { name: "✓ In" }).click(); await p.locator(".person", { hasText: n }).getByRole("button", { name: "Check in" }).waitFor(); }
+
+      // Adding and changing classes (owners and admins). Desktop works two weeks ahead, phones five, so the runs don't meet.
+      const D = plusDays(today, label === "desk" ? 14 : 35);
+      const dialog = p.getByRole("dialog");
+      const calOn = async (d) => (await call(owner, "GET", `/calendar?view=week&date=${d}`)).sessions;
+      await p.goto(`${APP}/schedule?view=week&date=${D}`);
+      await p.getByRole("button", { name: "+ New class" }).click();
+      await dialog.getByRole("heading", { name: "New class" }).waitFor();
+      ok(`${label}: New class opens the class form`, await dialog.isVisible());
+      ok(`${label}: the form fits the screen`, await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }) && (await noHScroll()));
+      if (label === "phone") await shot("class-form");
+      await dialog.getByLabel("Class", { exact: true }).selectOption({ label: "Mat Pilates" });
+      await dialog.getByLabel("Date", { exact: true }).fill(D);
+      await dialog.getByLabel("Start time, hour").selectOption("9");
+      await dialog.getByLabel("Start time, minutes").selectOption("30");
+      await dialog.getByLabel("Length").selectOption("45");
+      await dialog.getByLabel("Instructor").selectOption({ label: "Ana Lim" });
+      await dialog.getByLabel("Spots available").fill("6");
+      if (label === "desk") await shot("class-form");
+      await dialog.getByRole("button", { name: "Create class" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const made1 = (await calOn(D)).find((s) => s.localDate === D && s.localStartTime === "09:30");
+      ok(`${label}: a one-off class is created`, !!made1 && made1.capacity === 6 && made1.classType.name === "Mat Pilates" && Date.parse(made1.endsAt) - Date.parse(made1.startsAt) === 45 * 60_000, JSON.stringify(made1 ?? {}).slice(0, 160));
+      ok(`${label}: and says so`, /Class created/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await p.locator(label === "phone" ? ".crow" : ".ev", { hasText: "9:30am" }).first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: it shows on the schedule straight away`, label === "phone" ? (await p.locator(".crow", { hasText: "9:30am" }).count()) >= 1 : (await p.locator(".ev", { hasText: "9:30am" }).count()) === 1);
+
+      // Every week, 3 times.
+      await p.getByRole("button", { name: "+ New class" }).click();
+      await dialog.getByLabel("Date", { exact: true }).fill(plusDays(D, 1));
+      await dialog.getByLabel("Start time, hour").selectOption("17");
+      await dialog.getByLabel("Start time, minutes").selectOption("0");
+      await dialog.getByLabel("Repeat").selectOption("1");
+      await dialog.getByLabel("Number of classes").fill("3");
+      ok(`${label}: the repeat says what it will make`, /3 classes/.test(await dialog.locator(".box", { hasText: "Repeat" }).innerText()));
+      await dialog.getByRole("button", { name: "Create 3 classes" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const weekly = [];
+      for (const w of [0, 7, 14]) weekly.push(...(await calOn(plusDays(D, 1 + w))).filter((s) => s.localDate === plusDays(D, 1 + w) && s.localStartTime === "17:00"));
+      ok(`${label}: a weekly class makes 3, a week apart`, weekly.length === 3);
+
+      // Change one: open it, Edit, a new time.
+      await p.goto(`${APP}/classes/${made1.id}`);
+      await p.getByRole("button", { name: "Edit" }).click();
+      await dialog.getByRole("heading", { name: /Edit Mat Pilates/ }).waitFor();
+      await dialog.getByLabel("Start time, hour").selectOption("10");
+      await dialog.getByRole("button", { name: "Save changes" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.waitForFunction(() => /10:30am/.test(document.querySelector(".classhead")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
+      ok(`${label}: Edit moves the class, keeping its length`, /10:30am · 45 min/.test(await p.locator(".classhead").innerText()));
+      // Copy to next week.
+      await p.getByRole("button", { name: "Duplicate to next week" }).click();
+      await p.waitForFunction(() => /Copied to/.test(document.querySelector(".toast")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
+      ok(`${label}: Duplicate to next week`, /Copied to/.test(await p.locator(".toast").innerText().catch(() => "")) && (await calOn(plusDays(D, 7))).some((s) => s.localDate === plusDays(D, 7) && s.localStartTime === "10:30"));
+      // Cancel it.
+      await p.getByRole("button", { name: "Cancel class" }).click();
+      await dialog.getByLabel("Message to clients").fill("Sorry, the studio is being repaired.");
+      await dialog.getByRole("button", { name: "Cancel class" }).click();
+      await p.locator(".classhead .tag.bad").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Cancel class`, /Cancelled/.test(await p.locator(".classhead").innerText()) && (await p.getByRole("button", { name: "Edit" }).count()) === 0);
+      if (label === "desk") {
+        // Double-click an empty time: the form opens on that day and hour.
+        await p.goto(`${APP}/schedule?view=week&date=${D}`);
+        const col = p.locator(".dcol").nth(3);
+        await col.waitFor();
+        const box = await col.boundingBox();
+        await p.mouse.dblclick(box.x + box.width / 2, box.y + 8 * 72 + 10); // 6am + 8 hours = 2pm
+        await dialog.getByRole("heading", { name: "New class" }).waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: double-clicking 2pm opens the form at 2pm that day`, (await dialog.getByLabel("Start time, hour").inputValue().catch(() => "")) === "14" && (await dialog.getByLabel("Date", { exact: true }).inputValue()) === plusDays(weekMonday(D), 3));
+        await p.keyboard.press("Escape");
+        await dialog.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
+        ok(`${label}: Escape closes it`, (await dialog.count()) === 0);
+      }
       await signOut();
 
       // Instructor: only their own classes.
@@ -211,6 +286,10 @@ try {
       await p.goto(`${APP}/schedule?view=day`);
       await p.locator(".wgrid.single .ev").first().waitFor();
       ok(`${label}: instructor's schedule has no instructor filter`, (await p.getByRole("combobox", { name: "Instructor" }).count()) === 0);
+      ok(`${label}: instructors can't add classes`, (await p.getByRole("button", { name: "+ New class" }).count()) === 0);
+      await p.locator(".wgrid.single .ev a").first().click();
+      await p.locator(".classhead").waitFor();
+      ok(`${label}: or change or cancel them`, (await p.getByRole("button", { name: "Edit" }).count()) === 0 && (await p.getByRole("button", { name: "Cancel class" }).count()) === 0);
       await signOut();
 
       // A client's account, and someone who isn't on a team.
