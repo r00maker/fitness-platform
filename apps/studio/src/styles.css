@@ -327,3 +327,25 @@ input[type="number"], input[type="date"] { height: 36px; border: 1px solid var(-
 .modal .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
 .actions { gap: 8px; }
 .calhint { margin: 0; padding: 8px 12px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line-soft); }
+
+/* Booking for clients (class page) */
+.btn.sm { min-height: 32px; padding: 5px 11px; font-size: 13px; }
+.card > header .push { margin-left: auto; align-self: center; }
+.pacts { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 4px; font-size: 13px; }
+.linkbtn.danger { color: var(--danger); }
+.linkbtn { min-height: 28px; }
+.person .pos { width: 18px; text-align: right; font-size: 12px; font-weight: 600; color: var(--muted); flex: none; }
+.picked { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--sunk); }
+.picked > .txt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.picklist { display: flex; flex-direction: column; gap: 2px; max-height: 280px; overflow-y: auto; margin: -4px 0; }
+.picklist.tall { max-height: 46dvh; }
+.pickrow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; background: none; padding: 8px 10px; border-radius: 8px; color: var(--fg); font-size: 14px; cursor: pointer; }
+.pickrow:hover { background: var(--sunk); }
+.pickrow > .txt { display: flex; flex-direction: column; min-width: 0; }
+.pickrow .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickrow.opt { border-left: 3px solid var(--t, var(--accent)); border-radius: 0 8px 8px 0; }
+.pickrow.opt input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--accent); }
+.pickrow.opt:has(input:checked) { background: var(--sunk); }
+.pickrow.off { opacity: .55; cursor: not-allowed; }
+.plainset { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.plainset legend { font-size: 12.5px; font-weight: 600; padding: 0; margin-bottom: 6px; }

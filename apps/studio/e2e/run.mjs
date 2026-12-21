@@ -67,6 +67,17 @@ try {
     const b = await call(owner, "POST", "/bookings", { sessionId, clientId: client.id, acknowledge: ["no_package", "late_booking", "late_cancel", "outside_booking_window"] });
     ok(`setup: ${first} booked`, !!b.id, JSON.stringify(b).slice(0, 200));
   }
+  // Two more clients to book in from the class page: Zoe has a 5-class pack, Leo has no package.
+  const extra = {};
+  for (const [first, last, email] of [["Zoe", "Lee", "zoe@client.test"], ["Leo", "Ng", "leo@client.test"]]) {
+    await call(await signIn(email), "POST", "/join", { firstName: first, lastName: last, phone: "+6591234568" });
+    extra[first] = (await call(owner, "GET", "/clients")).find((c) => c.email === email);
+    await call(owner, "POST", `/clients/${extra[first].id}/waiver/mark-done`, { acknowledge: ["confirm_waiver_complete"] });
+  }
+  const pack = (await call(owner, "GET", "/package-plans")).find((x) => x.name === "5-class pack");
+  const sold = await call(owner, "POST", `/clients/${extra.Zoe.id}/packages`, { planId: pack.id, notifyClient: false });
+  ok("setup: Zoe has a 5-class pack", !!sold.id, JSON.stringify(sold).slice(0, 200));
+  const zoeCredits = async () => (await call(owner, "GET", `/clients/${extra.Zoe.id}/packages`)).find?.((x) => x.name === "5-class pack")?.creditsLeft;
   // A new studio on a free trial, for the trial bar.
   const trialToken = await signIn("trial.owner@studio.test");
   const trial = await call(trialToken, "POST", "/trials", { kind: "new", plan: "growth", studioName: "Breathe Pilates", firstName: "Olivia", lastName: "Lim", acceptTerms: true }, null);
@@ -258,6 +269,74 @@ try {
       await p.getByRole("button", { name: "Duplicate to next week" }).click();
       await p.waitForFunction(() => /Copied to/.test(document.querySelector(".toast")?.textContent ?? ""), null, { timeout: 8000 }).catch(() => {});
       ok(`${label}: Duplicate to next week`, /Copied to/.test(await p.locator(".toast").innerText().catch(() => "")) && (await calOn(plusDays(D, 7))).some((s) => s.localDate === plusDays(D, 7) && s.localStartTime === "10:30"));
+      // Booking clients in (owners and admins), on the class page.
+      await p.getByRole("button", { name: "+ Add client" }).click();
+      await dialog.getByRole("heading", { name: "Add a client to Mat Pilates" }).waitFor();
+      await dialog.getByLabel("Find a client").fill("Zoe");
+      await dialog.locator(".pickrow", { hasText: "Zoe Lee" }).click();
+      await dialog.getByLabel("Pay with").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Add client finds them and picks their package`, /5-class pack · 5 classes left/.test(await dialog.getByLabel("Pay with").innerText().catch(() => "")));
+      ok(`${label}: the booking dialog fits the screen`, await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }) && (await noHScroll()));
+      if (label === "phone") await shot("add-client");
+      await dialog.getByRole("button", { name: "Book in" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".person", { hasText: "Zoe Lee" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Zoe is booked in with her package`, /booked in with their 5-class pack/.test(await p.locator(".toast").innerText().catch(() => "")) && (await p.locator(".person", { hasText: "Zoe Lee" }).count()) === 1 && (await zoeCredits()) === 4, String(await zoeCredits()));
+      // Leo has no package: the dialog says so, and the API asks before booking him in as "Pay at studio".
+      await p.getByRole("button", { name: "+ Add client" }).click();
+      await dialog.getByLabel("Find a client").fill("leo@");
+      await dialog.locator(".pickrow", { hasText: "Leo Ng" }).click();
+      await dialog.getByText("No package for this class").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: no package is explained before booking`, await dialog.getByText("No package for this class").isVisible());
+      if (label === "desk") await shot("add-client");
+      await dialog.getByRole("button", { name: "Book in" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: and asks first, in the API's words`, /Book anyway/.test(await dialog.getByRole("alertdialog").innerText().catch(() => "")));
+      await dialog.getByRole("button", { name: "Yes, go ahead" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".person", { hasText: "Leo Ng" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Leo is booked in to pay at the studio`, (await p.locator(".person", { hasText: "Leo Ng" }).count()) === 1);
+      ok(`${label}: the class page with bookings fits`, await noHScroll());
+      await shot("class-bookings");
+      // Move Leo to the 5pm class the next day.
+      await p.locator(".person", { hasText: "Leo Ng" }).getByRole("button", { name: "Move" }).click();
+      await dialog.getByRole("heading", { name: "Move Leo Ng" }).waitFor();
+      await dialog.locator(".pickrow", { hasText: "5pm" }).first().waitFor({ timeout: 5000 }).catch(() => {});
+      await dialog.locator(".pickrow", { hasText: "5pm" }).first().click();
+      await dialog.getByRole("button", { name: "Move booking" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 4000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".person", { hasText: "Leo Ng" }).waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      const fivePm = weekly.find((x) => x.localDate === plusDays(D, 1));
+      const fivePmList = fivePm ? (await call(owner, "GET", `/sessions/${fivePm.id}`)).roster ?? [] : [];
+      ok(`${label}: Move takes Leo to the other class`, (await p.locator(".person", { hasText: "Leo Ng" }).count()) === 0 && fivePmList.some((r) => r.clientId === extra.Leo.id && r.status === "confirmed") && /moved to Mat Pilates/.test(await p.locator(".toast").innerText().catch(() => "")));
+      // Cancel Zoe's booking: in good time, so the class goes back on her pack.
+      await p.locator(".person", { hasText: "Zoe Lee" }).getByRole("button", { name: "Cancel booking" }).click();
+      await dialog.getByRole("heading", { name: "Cancel Zoe Lee's booking" }).waitFor();
+      ok(`${label}: cancelling offers the class back, and says what will happen`, await dialog.getByLabel("Give the class back to their 5-class pack").isChecked() && /What happens: Counts as a normal cancellation, the class goes back to their 5-class pack/.test(await dialog.locator(".box").innerText()));
+      await dialog.getByRole("button", { name: "Cancel booking" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".person", { hasText: "Zoe Lee" }).waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: Cancel booking gives the class back`, (await p.locator(".person", { hasText: "Zoe Lee" }).count()) === 0 && (await zoeCredits()) === 5 && /back on their 5-class pack/.test(await p.locator(".toast").innerText().catch(() => "")), String(await zoeCredits()));
+      // A full class: Add client puts them on the waitlist instead, and they can be taken off it.
+      const one = await call(owner, "POST", "/sessions", { classTypeId: type.id, locationId: loc.id, instructorId: ana.id, capacity: 1, durationMinutes: 50, date: plusDays(D, 2), startTime: "08:00", acknowledge: ["unusual_start_time", "possible_duplicate", "far_future"] });
+      await call(owner, "POST", "/bookings", { sessionId: one.id, clientId: extra.Leo.id, notifyClient: false, acknowledge: ["no_package", "outside_booking_window"] });
+      await p.goto(`${APP}/classes/${one.id}`);
+      await p.getByRole("button", { name: "+ Add client" }).click();
+      await dialog.getByRole("heading", { name: /Add a client to the waitlist for/ }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a full class offers the waitlist`, await dialog.getByRole("heading", { name: /waitlist/ }).isVisible() && !(await dialog.locator(".pickrow", { hasText: "Leo Ng" }).count()));
+      await dialog.getByLabel("Find a client").fill("Zoe");
+      await dialog.locator(".pickrow", { hasText: "Zoe Lee" }).click();
+      await dialog.getByRole("button", { name: "Add to waitlist" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.getByRole("heading", { name: "Waitlist" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Zoe is on the waitlist`, /Zoe Lee/.test(await p.locator(".card", { hasText: "Waitlist" }).innerText().catch(() => "")));
+      await p.getByRole("button", { name: "Remove Zoe Lee from the waitlist" }).click();
+      await p.getByRole("heading", { name: "Waitlist" }).waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: and taken off it`, (await p.getByRole("heading", { name: "Waitlist" }).count()) === 0 && /off the waitlist/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await p.goto(`${APP}/classes/${made1.id}`);
+      await p.getByRole("button", { name: "Cancel class" }).waitFor();
       // Cancel it.
       await p.getByRole("button", { name: "Cancel class" }).click();
       await dialog.getByLabel("Message to clients").fill("Sorry, the studio is being repaired.");
@@ -290,6 +369,9 @@ try {
       await p.locator(".wgrid.single .ev a").first().click();
       await p.locator(".classhead").waitFor();
       ok(`${label}: or change or cancel them`, (await p.getByRole("button", { name: "Edit" }).count()) === 0 && (await p.getByRole("button", { name: "Cancel class" }).count()) === 0);
+      await p.goto(`${APP}/classes/${sessionId}`);
+      await p.getByRole("heading", { name: "Who's coming" }).waitFor();
+      ok(`${label}: instructors can't book, move or cancel for clients`, (await p.getByRole("button", { name: "+ Add client" }).count()) === 0 && (await p.getByRole("button", { name: "Cancel booking" }).count()) === 0 && (await p.getByRole("button", { name: "Move" }).count()) === 0);
       await signOut();
 
       // A client's account, and someone who isn't on a team.

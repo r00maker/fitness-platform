@@ -4,7 +4,7 @@
 
 Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React Router, with no state library. Each page loads what it shows from the API, and the API decides what each role may see and do.
 
-## What's built (stages 1 and 2a)
+## What's built (stages 1, 2a and 2b)
 
 | Address | What |
 |---|---|
@@ -12,7 +12,7 @@ Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React
 | (signed in, no studio chosen) | **Which studio**, for people on more than one team. Someone who's only a client is told to use the studio's app; someone on no team is told to ask their owner for an invitation, or to book a walkthrough if they're new to Skedoo. |
 | `/` | **Home** (instructors: **My day**). Today (people booked, how full, up next), today's classes with what needs doing, needs attention, the week ahead, and how it's going. On phones, what needs attention comes straight after Today. |
 | `/schedule` | **Schedule** (instructors: **My schedule**, their own classes only). Day, week and month, location and instructor filters, Show cancelled, and the class-type key (tap a type to show only it). It looks like the preview: the week (on computers) and the day are hour by hour, each class placed at its time and as tall as it is long, side by side when they overlap, with the red line for now. A class's full name always shows (names wrap; a short block drops its second line, then grows over the grid). Week blocks show the time, name, who teaches and how full; day blocks add the room and a fill bar. Warnings (double-booked, no instructor) show as a small mark. The month grid shows each class's time and teacher. Phones get the week as a list and the month as a grid of days with dots and the chosen day's classes. The view, date, filters and types are in the address. The schedule uses the whole width of the screen, ultrawide included; Home and a class's page stop at 1680px, centred, so lists stay easy to read. |
-| `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. Owners and admins also get **Edit**, **Duplicate to next week** and **Cancel class**. |
+| `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. Owners and admins also get **Edit**, **Duplicate to next week** and **Cancel class**, and book clients in (below). |
 
 On every page:
 - **The menu:** on the left on computers, behind ☰ on phones. It holds the pages above, **Help centre** (a signed 12-hour link from `GET /help/link`, in a new tab), the studio switcher (for people on more than one team), and Sign out.
@@ -25,13 +25,21 @@ On every page:
 - **Cancel class:** what booked clients get back (their class, a refund to how they paid, or nothing), a message for them, whether to tell them, and for a repeating class how many to cancel (`POST /sessions/:id/cancel`).
 - The form checks the obvious first (spots, the room's limit, ClassPass and the auto-cancel minimum within the spots). Everything else, such as clashes, a possible duplicate or people already booked, is asked by the API in its own words.
 
+**Booking clients (owners and admins; `components/Bookings.tsx`).** On a class's page, as in the preview. Instructors and Front of House don't see these (the API's `manageBookings`).
+- **+ Add client** (until the class ends): search by name, email or phone (`GET /clients?q=`); people already booked or waiting aren't listed. Picking someone shows how it will be paid (`GET /sessions/:id/package-options`): **Pay with** their packages that cover the class, the one that runs out soonest first. With no package, it says so before booking: they can still be booked in as “Pay at studio” (the API asks first), unless the studio only allows bookings with a package. **Complimentary** books them in free. **Send a confirmation** is on by default. **Book in** is `POST /bookings`.
+- **A full class:** Add client puts them on the **waitlist** instead (`POST /waitlist`; when the studio lets clients choose, staff pick “book in automatically” or “ask first”). The waitlist on the page has **Remove** for each person (`DELETE /waitlist/:id`).
+- **Move** (upcoming classes): the classes in the next eight days, with spots left (full ones can't be picked); their package is used for the new class if it covers it, and the API asks first if not, or if it's inside the late-cancellation window (`POST /bookings/:id/move`). ClassPass bookings are changed in ClassPass.
+- **Cancel booking** (upcoming classes): starts from the studio's policy (inside the late-cancellation window it's late, the class isn't given back and the late fee applies), and each part can be changed: **Count as a late cancellation**, **Give the class back** to their pack, **Charge the late fee**; a reason, whether to tell them, and a line saying what will happen (`POST /bookings/:id/cancel`).
+- **Refund** (after the class, not for complimentary or ClassPass bookings): give the class back to their pack, or record a refund of the payment, with a reason (`POST /bookings/:id/refund`).
+- The class list now says how each person paid (`payment`, `packageName`, `packageKind` on `GET /sessions/:id`), so cancelling can offer the class back.
+
 **Anything unusual is asked first.** When the API asks before doing something unusual (`needs_confirmation`, such as checking everyone in before the class has started), the app shows the API's own words with **Yes, go ahead** and **No**. Yes sends the action again with that question answered (`components/Confirm.tsx`).
 
 ## Next (stage 2 and on)
 
 The menu says more pages are on the way. In order:
 1. ~~Adding and changing classes~~ (done). Still to come for classes: dragging a class to a new time, Edit many, Arrange cover, and appointments.
-2. Booking a client in, moving and cancelling bookings.
+2. ~~Booking a client in, moving and cancelling bookings~~ (done). Still to come: picking a spot in rooms with spot booking, ClassPass bookings, and holding a spot from the waitlist by hand.
 3. Clients.
 4. Cover requests.
 5. Packages and Sales.
@@ -65,7 +73,7 @@ It expects the API on `http://localhost:3000`, and dev sign-in when `VITE_AUTH` 
 pnpm --filter @studio/studio e2e
 ```
 
-`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 95 checks:
+`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 124 checks:
 - **The owner:**
   - Home, with up next and the week ahead;
   - the week filling the screen at 1280, 1920, 2560 and 3440px wide (Home centred at a reading width);
@@ -74,8 +82,9 @@ pnpm --filter @studio/studio e2e
   - the day view, hour by hour, with how full each class is;
   - a class starting soon: check in, undo, then everyone at once, asked first because it hasn't started;
   - adding a class (it shows straight away), a weekly class making 3 a week apart, editing the time (the length is kept), duplicating to next week, cancelling, and double-clicking 2pm to open the form at 2pm that day; the form fits the screen (a sheet on phones);
+  - booking clients: Add client finds Zoe and picks her 5-class pack (a class is used); Leo has no package, which is explained, asked about, then booked as pay at the studio; moving Leo to the 5pm class the next day; cancelling Zoe in good time gives the class back; a full class offers the waitlist, and Remove takes her off it;
   - Help centre opening, signed in.
-- **The instructor:** My day and My schedule, with no instructor filter; no New class, and no Edit or Cancel on a class.
+- **The instructor:** My day and My schedule, with no instructor filter; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.
 - **A client's account:** pointed to the studio's app.
 - **A new trial studio:** the trial bar.
 

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { and, asc, eq, gt, inArray, lt } from "drizzle-orm";
 import { can, schemas } from "@studio/shared";
 import { z } from "zod";
-import { bookings, classSessions, classTypes, memberships, substituteRequests, users, waitlistEntries } from "../../db/schema.js";
+import { bookings, classSessions, classTypes, clientPackages, memberships, substituteRequests, users, waitlistEntries } from "../../db/schema.js";
 import { spotLabels } from "../bookings/spots.js";
 import { attendedCounts, instructorHistory, publicName, tagsFor } from "./people.js";
 import { forbidden, notFound } from "../../lib/errors.js";
@@ -79,10 +79,12 @@ export async function sessionRoutes(app: FastifyInstance) {
           .select({
             id: bookings.id, clientId: bookings.clientId, firstName: users.firstName, lastName: users.lastName, email: users.email, phone: users.phone,
             photoUrl: users.photoUrl, source: memberships.source, spot: bookings.spot, status: bookings.status, attendance: bookings.attendance, bookedVia: bookings.source,
+            payment: bookings.payment, pkgName: clientPackages.name, pkgKind: clientPackages.kind,
           })
           .from(bookings)
           .innerJoin(users, eq(users.id, bookings.clientId))
           .leftJoin(memberships, and(eq(memberships.userId, bookings.clientId), eq(memberships.orgId, orgId)))
+          .leftJoin(clientPackages, eq(clientPackages.id, bookings.clientPackageId))
           .where(and(eq(bookings.sessionId, s.id), fullRoster ? undefined : eq(bookings.clientId, userId)))
           .orderBy(asc(bookings.spot), asc(users.firstName))
       : [];
@@ -128,7 +130,7 @@ export async function sessionRoutes(app: FastifyInstance) {
       instructor: await person(s.instructorId),
       cover: s.coverForInstructorId ? { forInstructor: await person(s.coverForInstructorId) } : null,
       booked: fullRoster ? rows.filter((r) => r.status === "confirmed").length : undefined,
-      roster: rows.map(({ email, phone, spot, ...r }) => {
+      roster: rows.map(({ email, phone, spot, payment, pkgName, pkgKind, ...r }) => {
         const n = attended.get(r.clientId) ?? 0;
         const clientTags: { id: string; name: string; color: string; pinned: boolean }[] = tags.get(r.clientId) ?? [];
         const waiver = waivers.get(r.clientId);
@@ -155,7 +157,10 @@ export async function sessionRoutes(app: FastifyInstance) {
                 attendedCount: n,
                 firstVisit: n === 0,
                 tags: clientTags,
-                packageName: null /* filled in by the payments module */,
+                /** How it was paid: a package (its name, and "credits" or "unlimited"), complimentary, ClassPass or pay at the studio. */
+                payment,
+                packageName: pkgName ?? null,
+                packageKind: pkgKind ?? null,
                 // For the instructor: how often this client comes to their classes, and whether they're the favourite.
                 classesWithInstructor: s.instructorId ? (history.withInstructor.get(r.clientId)?.get(s.instructorId) ?? 0) : 0,
                 favouriteInstructor: !!s.instructorId && history.favourite.get(r.clientId)?.instructorId === s.instructorId,
