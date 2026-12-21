@@ -275,11 +275,13 @@ export function MoveBooking({ c, r, onClose, onDone }: { c: BookClass; r: Booked
 }
 
 /**
- * After the class: give the class back to the pack it came from, without cancelling (e.g. the
- * class ran short). Only for class packs; payments are refunded in Stripe or on the Transactions page.
+ * After the class: refund with a class, never money (that's refunded from the sale, in Stripe or on
+ * the Transactions page). Paid from a class pack: the class goes back on the pack. Otherwise (paid at
+ * the studio, an unlimited membership): they get a free class credit for another class.
  */
-export const canRefund = (r: Booked) => r.payment === "package" && r.packageKind === "credits";
+export const canRefund = (r: Booked) => r.payment !== "complimentary" && r.payment !== "classpass" && r.bookedVia !== "classpass";
 export function RefundBooking({ c, r, onClose, onDone }: { c: BookClass; r: Booked; onClose(): void; onDone(msg: string): void }) {
+  const pack = r.payment === "package" && r.packageKind === "credits";
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const confirm = useConfirm();
@@ -287,22 +289,24 @@ export function RefundBooking({ c, r, onClose, onDone }: { c: BookClass; r: Book
     if (!reason.trim()) { setProblem("Add a short reason. It's kept on their history and included in the message to them."); return; }
     setProblem(null);
     void confirm.run(
-      (ack) => api("POST", `/bookings/${r.id}/refund`, { method: "credit", reason: reason.trim(), acknowledge: ack }),
-      () => onDone(`Refunded: the class is back on ${r.firstName}'s ${r.packageName}.`),
+      (ack) => api<{ classCredit: { validUntil: string } | null }>("POST", `/bookings/${r.id}/refund`, { method: "credit", reason: reason.trim(), acknowledge: ack }),
+      () => onDone(pack ? `Refunded: the class is back on ${r.firstName}'s ${r.packageName}.` : `Refunded: ${r.firstName} has a free class credit to use for another class.`),
     );
   };
   return (
     <Modal title={`Refund ${fullName(r)}'s class`} onClose={onClose} onSubmit={save} footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy}>Give the class back</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy}>{pack ? "Give the class back" : "Give a class credit"}</button>
     </>}>
-      <span className="hint">{c.className}, {c.displayDate} · {r.attendance === "present" ? "attended" : r.attendance === "no_show" ? "no-show" : "attendance not taken"}</span>
-      <p style={{ margin: 0 }}>The class goes back on their <b>{r.packageName}</b>, and they're told by email and push.</p>
+      <span className="hint">{c.className}, {c.displayDate} · {r.attendance === "present" ? "attended" : r.attendance === "no_show" ? "no-show" : "attendance not taken"} · paid with: {paidWith(r)}</span>
+      {pack
+        ? <p style={{ margin: 0 }}>The class goes back on their <b>{r.packageName}</b>, and they're told by email and push.</p>
+        : <p style={{ margin: 0 }}>{r.firstName || "The client"} gets a <b>free class credit</b> for another class, valid for 3 months, and is told by email and push. It shows on their account like a 1-class pack.</p>}
       <label className="fld">Reason
         <input type="text" aria-label="Reason" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Heating broken, class ran short" />
       </label>
       {problem && <Notice kind="error">{problem}</Notice>}
-      <span className="hint">To refund a payment, use Stripe or the Transactions page.</span>
+      <span className="hint">To refund money, use Stripe or the Transactions page.</span>
       {confirm.node}
     </Modal>
   );

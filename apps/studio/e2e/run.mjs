@@ -335,6 +335,23 @@ try {
       await p.getByRole("button", { name: "Remove Zoe Lee from the waitlist" }).click();
       await p.getByRole("heading", { name: "Waitlist" }).waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       ok(`${label}: and taken off it`, (await p.getByRole("heading", { name: "Waitlist" }).count()) === 0 && /off the waitlist/.test(await p.locator(".toast").innerText().catch(() => "")));
+      // Yesterday's class: Ivy paid at the studio, so Refund gives her a free class credit (never money).
+      const past = [...(await calOn(plusDays(today, -1))), ...(await calOn(plusDays(today, -2)))].find((x) => Date.parse(x.endsAt) < Date.now() && x.capacity === 6 && x.classType.name === "Mat Pilates");
+      await p.goto(`${APP}/classes/${past.id}`);
+      const ivy = p.locator(".person", { hasText: "Ivy Ong" });
+      await ivy.waitFor();
+      ok(`${label}: a past class offers Refund, not Move or Cancel`, (await ivy.getByRole("button", { name: "Refund" }).count()) === 1 && (await ivy.getByRole("button", { name: "Move" }).count()) === 0 && (await p.getByRole("button", { name: "+ Add client" }).count()) === 0);
+      await ivy.getByRole("button", { name: "Refund" }).click();
+      await dialog.getByRole("heading", { name: "Refund Ivy Ong's class" }).waitFor();
+      ok(`${label}: Refund explains the free class credit`, /free class credit/.test(await dialog.innerText()) && /Stripe or the Transactions page/.test(await dialog.innerText()));
+      await dialog.getByLabel("Reason").fill("Heating broken");
+      if (label === "desk") await shot("refund");
+      await dialog.getByRole("button", { name: "Give a class credit" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const ivyId = (await call(owner, "GET", "/clients?q=Ivy"))[0]?.id;
+      const ivyPacks = ivyId ? await call(owner, "GET", `/clients/${ivyId}/packages`) : [];
+      ok(`${label}: Ivy gets a free class credit`, /free class credit/.test(await p.locator(".toast").innerText().catch(() => "")) && Array.isArray(ivyPacks) && ivyPacks.some((x) => x.name === "Class credit" && x.creditsLeft === 1), JSON.stringify(ivyPacks).slice(0, 160));
       await p.goto(`${APP}/classes/${made1.id}`);
       await p.getByRole("button", { name: "Cancel class" }).waitFor();
       // Cancel it.

@@ -30,8 +30,8 @@ On every page:
 - **A full class:** Add client puts them on the **waitlist** instead (`POST /waitlist`; when the studio lets clients choose, staff pick “book in automatically” or “ask first”). The waitlist on the page has **Remove** for each person (`DELETE /waitlist/:id`).
 - **Move** (upcoming classes): the classes in the next eight days, with spots left (full ones can't be picked); their package is used for the new class if it covers it, and the API asks first if not, or if it's inside the late-cancellation window (`POST /bookings/:id/move`). ClassPass bookings are changed in ClassPass.
 - **Cancel booking** (upcoming classes): starts from the studio's policy (inside the late-cancellation window it's late, the class isn't given back and the late fee applies), and each part can be changed: **Count as a late cancellation**, **Give the class back** to their pack, **Charge the late fee**; a reason, whether to tell them, and a line saying what will happen (`POST /bookings/:id/cancel`).
-- **Refund** (after the class, for bookings paid with a class pack): gives the class back to their pack, with a reason (`POST /bookings/:id/refund`).
-- **Refunds from a class are class credits only.** Cancelling a class or a booking gives the class back, or nothing; a refund after the class gives the class back. Money is refunded in Stripe or, later, on the Transactions page (the sale's refund), never from a class. The API enforces this: `original_payment` is refused on these endpoints.
+- **Refund** (after the class; not for complimentary or ClassPass bookings), with a reason (`POST /bookings/:id/refund`): paid from a class pack, the class goes back on the pack; otherwise (paid at the studio, or an unlimited membership) they get a **free class credit**: a free 1-class pack on their account, for any group class (or that appointment type), valid for 3 months.
+- **Refunds from a class are class credits only.** Cancelling a class or a booking gives the class back, or nothing; a refund after the class gives the class back, or a free class credit. Money is refunded in Stripe or, later, on the Transactions page (the sale's refund), never from a class. The API enforces this: `original_payment` is refused on these endpoints.
 - The class list now says how each person paid (`payment`, `packageName`, `packageKind` on `GET /sessions/:id`), so cancelling can offer the class back.
 
 **Anything unusual is asked first.** When the API asks before doing something unusual (`needs_confirmation`, such as checking everyone in before the class has started), the app shows the API's own words with **Yes, go ahead** and **No**. Yes sends the action again with that question answered (`components/Confirm.tsx`).
@@ -74,7 +74,7 @@ It expects the API on `http://localhost:3000`, and dev sign-in when `VITE_AUTH` 
 pnpm --filter @studio/studio e2e
 ```
 
-`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 126 checks:
+`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 132 checks:
 - **The owner:**
   - Home, with up next and the week ahead;
   - the week filling the screen at 1280, 1920, 2560 and 3440px wide (Home centred at a reading width);
@@ -83,6 +83,7 @@ pnpm --filter @studio/studio e2e
   - the day view, hour by hour, with how full each class is;
   - a class starting soon: check in, undo, then everyone at once, asked first because it hasn't started;
   - adding a class (it shows straight away), a weekly class making 3 a week apart, editing the time (the length is kept), duplicating to next week, cancelling (class back or nothing, never money), and double-clicking 2pm to open the form at 2pm that day; the form fits the screen (a sheet on phones);
+  - refunding yesterday's class for Ivy, who paid at the studio: Refund (not Move or Cancel) on a past class, and she gets a free class credit;
   - booking clients: Add client finds Zoe and picks her 5-class pack (a class is used); Leo has no package, which is explained, asked about, then booked as pay at the studio; moving Leo to the 5pm class the next day; cancelling Zoe in good time gives the class back; a full class offers the waitlist, and Remove takes her off it;
   - Help centre opening, signed in.
 - **The instructor:** My day and My schedule, with no instructor filter; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.

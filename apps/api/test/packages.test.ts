@@ -279,6 +279,16 @@ describe("staff booking, cancelling, moving and refunding for clients", () => {
     expect((await s.owner.call("POST", `/bookings/${comp.body.id}/refund`, { method: "credit", reason: "x" })).body.error.code).toBe("complimentary");
   });
 
+  it("refunding a class booked with an unlimited membership gives a free class credit", async () => {
+    const { s, mk, plan, sell, mine } = await setup();
+    await sell(s.c1.id, (await plan({ name: "Unlimited monthly", kind: "unlimited", credits: undefined, validityValue: 1, validityUnit: "months" })).id);
+    const b = await s.owner.call("POST", "/bookings", { sessionId: await mk(), clientId: s.c1.id });
+    expect(b.body).toMatchObject({ payment: "package", packageName: "Unlimited monthly" });
+    const refund = await s.owner.call("POST", `/bookings/${b.body.id}/refund`, { reason: "Class ran short" });
+    expect(refund.body).toMatchObject({ classReturnedToPackage: false, classCredit: { name: "Class credit" } });
+    expect((await mine(s.c1)).map((p: { name: string; creditsLeft: number | null }) => [p.name, p.creditsLeft])).toEqual(expect.arrayContaining([["Class credit", 1], ["Unlimited monthly", null]]));
+  });
+
   it("admins adjust and cancel packages; a class given back to an expired package is flagged", async () => {
     const { s, mk, plan, sell, mine } = await setup();
     const sold = await sell(s.c1.id, (await plan({})).id);

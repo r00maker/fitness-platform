@@ -563,6 +563,36 @@ async function assertClient(db: DbOrTx, orgId: string, userId: string) {
   if (!m) throw notFound("client");
 }
 
+/** How long a class credit given as a refund lasts. Admins can change it on the client's package like any other. */
+export const CLASS_CREDIT_VALID_MONTHS = 3;
+
+/**
+ * A refund for a class that wasn't paid from a class pack (paid at the studio, or an unlimited
+ * membership): the client gets one free class, as a 1-class credit on their account. It's free
+ * (nothing counts as a sale), covers any group class (or that appointment type, for an appointment),
+ * and lasts CLASS_CREDIT_VALID_MONTHS from today.
+ */
+export async function giveClassCredit(
+  tx: DbOrTx,
+  org: Org,
+  input: { clientId: string; bookingId: string; classTypeId: string; appointment: boolean; note: string; actorId: string },
+  now = new Date(),
+) {
+  const zone = orgZone(org);
+  const expiresAt = expiryFrom(now, CLASS_CREDIT_VALID_MONTHS, "months", zone);
+  const [p] = await tx
+    .insert(clientPackages)
+    .values({
+      orgId: org.id, planId: null, ownerId: input.clientId, name: "Class credit", kind: "credits", creditsTotal: 1, creditsLeft: 1,
+      validityValue: CLASS_CREDIT_VALID_MONTHS, validityUnit: "months", startsOn: "purchase", plannedStartAt: now, startedAt: now, expiresAt,
+      classTypeIds: input.appointment ? [input.classTypeId] : [], pricePaidCents: 0, currency: org.currency, soldBy: input.actorId, note: input.note, purchasedAt: now,
+    })
+    .returning();
+  await tx.insert(clientPackageMembers).values({ orgId: org.id, packageId: p!.id, userId: input.clientId, addedBy: input.actorId });
+  await tx.insert(packageLedger).values({ orgId: org.id, packageId: p!.id, userId: input.clientId, bookingId: input.bookingId, change: 1, reason: "refunded", note: input.note, details: { validUntil: lastDay(expiresAt, zone) }, createdAt: now, createdBy: input.actorId });
+  return { id: p!.id, name: p!.name, validUntil: lastDay(expiresAt, zone)! };
+}
+
 export async function sellPackage(
   tx: DbOrTx,
   auth: AuthContext,

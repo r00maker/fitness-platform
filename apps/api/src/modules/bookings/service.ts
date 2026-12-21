@@ -13,7 +13,7 @@ import { fillOpenSpots } from "../waitlist/engine.js";
 import { applyFee, bookingWindow, feeFor, waivePendingFees, weeklyBookings, windowMessage, windowStatus } from "./rules.js";
 import { pickSpot } from "./spots.js";
 import { requireWaiver } from "../clients/waivers.js";
-import { orgZone, packageOptions, returnCredit, useCredit, whyNoPackage, type PackageOption } from "../packages/service.js";
+import { giveClassCredit, orgZone, packageOptions, returnCredit, useCredit, whyNoPackage, type PackageOption } from "../packages/service.js";
 import type { BookingPayment } from "@studio/shared";
 import { userName } from "../sessions/context.js";
 import { paidRunFor } from "../payroll/service.js";
@@ -397,10 +397,12 @@ export async function moveBooking(tx: DbOrTx, auth: AuthContext, bookingId: stri
 }
 
 /**
- * Refund without cancelling – e.g. after the class, if something went wrong. It gives the class
- * back to the pack it came from; money is refunded in Stripe or on the Transactions page instead.
+ * Refund without cancelling – e.g. after the class, if something went wrong. Refunds from a class
+ * are class credits, never money (that's refunded from the sale, in Stripe or on the Transactions page):
+ *  - paid from a class pack: the class goes back on the pack;
+ *  - otherwise (paid at the studio, an unlimited membership): the client gets a free class credit.
  */
-export async function refundBooking(tx: DbOrTx, auth: AuthContext, bookingId: string, input: { method: "credit"; reason: string }, flags: Flags) {
+export async function refundBooking(tx: DbOrTx, auth: AuthContext, bookingId: string, input: { method: "credit"; reason: string }, flags: Flags, now = new Date()) {
   if (!isBookingManager(auth)) throw forbidden("Only admins can give refunds.");
   const booking = await getBooking(tx, auth.orgId, bookingId);
   const previous = await tx.select().from(refunds).where(eq(refunds.bookingId, booking.id));
@@ -409,16 +411,24 @@ export async function refundBooking(tx: DbOrTx, auth: AuthContext, bookingId: st
   }
   if (booking.attendance === "present") flags.info({ code: "refund_after_attending", message: "This client was marked as attended." });
   if (booking.payment === "complimentary") throw badRequest("complimentary", "This class was complimentary, so there's nothing to refund.");
-  const noClass = "so there's no class to give back. To refund a payment, use Stripe or the Transactions page.";
-  if (booking.payment !== "package" || !booking.clientPackageId) throw badRequest("no_class_to_return", `This class wasn't paid for with a class pack, ${noClass}`);
+  if (booking.payment === "classpass") throw badRequest("classpass_refund", "ClassPass bookings are refunded in ClassPass.");
   await recordRefund(tx, auth, booking, "credit", input);
   const org = await getOrg(tx, auth.orgId);
-  const credit = await returnCredit(tx, org, booking, "refunded", auth.userId, input.reason, flags);
-  if (!credit.returned) throw badRequest("no_class_to_return", `This class was booked with ${credit.packageName ?? "a package"}, which is unlimited, ${noClass}`);
-  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "booking.refunded", entityType: "booking", entityId: booking.id, details: input });
-  const info = await describeSession(tx, await getSession(tx, auth.orgId, booking.sessionId));
-  await notify(tx, { orgId: auth.orgId, userIds: [booking.clientId], template: "booking.refunded", data: { ...info, bookingId: booking.id, reason: input.reason, refundNote: refundNote(input.method) } });
-  return { classReturnedToPackage: credit.returned };
+  const session = await getSession(tx, auth.orgId, booking.sessionId);
+  const info = await describeSession(tx, session);
+  const credit = await returnCredit(tx, org, booking, "refunded", auth.userId, input.reason, flags, now);
+  let given: Awaited<ReturnType<typeof giveClassCredit>> | null = null;
+  const [type] = await tx.select({ kind: classTypes.kind }).from(classTypes).where(eq(classTypes.id, session.classTypeId));
+  const appointment = type?.kind === "appointment";
+  if (!credit.returned) {
+    given = await giveClassCredit(tx, org, { clientId: booking.clientId, bookingId: booking.id, classTypeId: session.classTypeId, appointment, note: `Refund for ${info.className} on ${info.displayDate}: ${input.reason}`, actorId: auth.userId }, now);
+  }
+  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "booking.refunded", entityType: "booking", entityId: booking.id, details: { ...input, classCreditId: given?.id } });
+  const note = given
+    ? `You've been given a free class to use for another ${appointment ? `${info.className} appointment` : "class"}. Book it by ${DateTime.fromISO(given.validUntil).toFormat("d LLL yyyy")}.`
+    : refundNote("credit");
+  await notify(tx, { orgId: auth.orgId, userIds: [booking.clientId], template: "booking.refunded", data: { ...info, bookingId: booking.id, reason: input.reason, refundNote: note } });
+  return { classReturnedToPackage: credit.returned, classCredit: given };
 }
 
 /** Instructors take attendance for their own classes; Front of House and admins for any class. */
