@@ -28,7 +28,9 @@ const [owner] = await db.insert(S.users).values({ firstName: "Olivia", lastName:
 const [ana] = await db.insert(S.users).values({ firstName: "Ana", lastName: "Lim", email: "ana@harbour.test" }).returning();
 // A second instructor, to cover Ana's classes.
 const [kai] = await db.insert(S.users).values({ firstName: "Kai", lastName: "Wong", email: "kai@harbour.test" }).returning();
-await db.insert(S.memberships).values([{ orgId: org!.id, userId: owner!.id, role: "owner" }, { orgId: org!.id, userId: ana!.id, role: "instructor" }, { orgId: org!.id, userId: kai!.id, role: "instructor" }]);
+// And a third, to change who covers.
+const [sam] = await db.insert(S.users).values({ firstName: "Sam", lastName: "Lee", email: "sam@harbour.test" }).returning();
+await db.insert(S.memberships).values([{ orgId: org!.id, userId: owner!.id, role: "owner" }, { orgId: org!.id, userId: ana!.id, role: "instructor" }, { orgId: org!.id, userId: kai!.id, role: "instructor" }, { orgId: org!.id, userId: sam!.id, role: "instructor" }]);
 const [tp] = await db.insert(S.locations).values({ orgId: org!.id, name: "Keppel Bay", address: "2 Keppel Bay Vista, Singapore", timezone: "Asia/Singapore" }).returning();
 const [hv] = await db.insert(S.locations).values({ orgId: org!.id, name: "Sentosa Cove", timezone: "Asia/Singapore" }).returning();
 const [reformer] = await db.insert(S.classTypes).values({ orgId: org!.id, name: "Reformer Flow", color: "#4F46E5", description: "A full-body reformer class for every level. Grip socks needed." }).returning();

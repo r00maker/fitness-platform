@@ -133,7 +133,8 @@ export const ACTIVE_WAITLIST_STATUSES: readonly WaitlistStatus[] = ["waiting", "
 export const SUB_APPROVAL_MODES = ["automatic", "manual"] as const;
 export type SubApprovalMode = (typeof SUB_APPROVAL_MODES)[number];
 
-export const SUB_REQUEST_STATUSES = ["open", "awaiting_approval", "filled", "cancelled"] as const;
+/** "ended": the class was covered, then given back to the usual instructor (or to someone permanently). */
+export const SUB_REQUEST_STATUSES = ["open", "awaiting_approval", "filled", "cancelled", "ended"] as const;
 export type SubRequestStatus = (typeof SUB_REQUEST_STATUSES)[number];
 
 /** How a client came to the studio. Only direct members see who else is booked in. */
@@ -362,6 +363,9 @@ export const FLAG_CODES = [
   "period_not_over",
   "existing_packages_affected",
   "packages_would_expire",
+  // Edit changing who teaches a covered class, or one with cover being arranged.
+  "cover_replaced",
+  "cover_request_closed",
 ] as const;
 export type FlagCode = (typeof FLAG_CODES)[number];
 export type FlagSeverity = "confirm" | "info";

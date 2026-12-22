@@ -6,6 +6,8 @@
  *  - Invited instructors (or everyone who teaches, if there's no list) get email + push.
  *  - "Automatic" studios: the first instructor to accept gets the class.
  *    "Manual" studios: acceptances are collected and an admin picks one.
+ *  - Admins can change who covers, or end cover (the usual instructor is back), until the class starts.
+ *  - However the instructor changes, the cover record is kept in step (see records.ts).
  */
 import { and, eq, gt, inArray } from "drizzle-orm";
 import { can } from "@studio/shared";
@@ -20,6 +22,7 @@ import { checkInstructorListed, checkSlot } from "../checks/session-checks.js";
 import { findOverlaps } from "../sessions/context.js";
 import { describeSession, getOrg, getSession, locationZone, lockSession, staffIds, userName, type SessionRow } from "../sessions/context.js";
 import { notifyInstructorChange } from "../sessions/service.js";
+import { invitees, openCoverRequest, syncCoverRecord } from "./records.js";
 
 type RequestRow = typeof substituteRequests.$inferSelect;
 const isManager = (a: AuthContext) => can(a.role, "manageCover");
@@ -32,11 +35,6 @@ async function getRequest(tx: DbOrTx, orgId: string, id: string): Promise<Reques
     .for("update");
   if (!r) throw notFound("cover request");
   return r;
-}
-
-async function invitees(tx: DbOrTx, r: Pick<RequestRow, "orgId" | "invitedInstructorIds" | "originalInstructorId">) {
-  const ids = r.invitedInstructorIds.length ? r.invitedInstructorIds : await staffIds(tx, r.orgId, ["instructor"]);
-  return ids.filter((id) => id !== r.originalInstructorId);
 }
 
 export async function createSubRequest(tx: DbOrTx, auth: AuthContext, input: { sessionId: string; reason?: string; invitedInstructorIds?: string[] }, now = new Date()) {
@@ -97,26 +95,35 @@ async function checkCover(tx: DbOrTx, orgId: string, flags: Flags, s: SessionRow
   await checkSlot(tx, orgId, flags, zone, { sessionId: s.id, instructorId, startsAt: s.startsAt, endsAt: s.endsAt, excludeIds: [s.id] });
 }
 
-/** Put the new instructor on the class and tell everyone involved. */
-async function fill(tx: DbOrTx, auth: AuthContext, r: RequestRow, instructorId: string, flags: Flags, now: Date) {
-  const s = await lockSession(tx, auth.orgId, r.sessionId);
+/**
+ * Put someone on the class: as cover for the usual instructor, or the usual instructor back (which
+ * ends cover). Keeps the cover record in step and tells the instructors and booked clients.
+ */
+async function putOnClass(tx: DbOrTx, auth: AuthContext, s: SessionRow, instructorId: string, flags: Flags, now: Date, keepId?: string) {
   await checkCover(tx, auth.orgId, flags, s, instructorId);
   await checkInstructorListed(tx, flags, { sessionId: s.id, classTypeId: s.classTypeId, instructorId });
-  // Whoever covers is shown as cover for the usual instructor (unless the usual instructor takes it back).
   const usual = s.coverForInstructorId ?? s.instructorId;
   const [updated] = await tx
     .update(classSessions)
     .set({ instructorId, coverForInstructorId: instructorId === usual ? null : usual })
     .where(eq(classSessions.id, s.id))
     .returning();
+  await syncCoverRecord(tx, auth, updated!, now, keepId);
+  await notifyInstructorChange(tx, auth.orgId, updated!, s.instructorId, { notifyClients: true, actorId: "" });
+  return updated!;
+}
+
+/** Fill a cover request: put the new instructor on the class and tell everyone involved. */
+async function fill(tx: DbOrTx, auth: AuthContext, r: RequestRow, instructorId: string, flags: Flags, now: Date) {
+  const s = await lockSession(tx, auth.orgId, r.sessionId);
   const [filled] = await tx
     .update(substituteRequests)
     .set({ status: "filled", filledBy: instructorId, resolvedAt: now })
     .where(eq(substituteRequests.id, r.id))
     .returning();
+  const updated = await putOnClass(tx, auth, s, instructorId, flags, now, r.id);
 
-  await notifyInstructorChange(tx, auth.orgId, updated!, s.instructorId, { notifyClients: true, actorId: "" });
-  const info = { ...(await describeSession(tx, updated!)), requestId: r.id, instructorName: await userName(tx, instructorId) };
+  const info = { ...(await describeSession(tx, updated)), requestId: r.id, instructorName: await userName(tx, instructorId) };
   const admins = await staffIds(tx, auth.orgId, ["owner", "admin"]);
   // Whoever did it (approved, assigned, or accepted first) doesn't need telling.
   const tell = [...new Set([r.requestedBy, ...admins])].filter((id) => id !== instructorId && id !== s.instructorId && id !== auth.userId);
@@ -181,33 +188,42 @@ export async function assignSubDirectly(tx: DbOrTx, auth: AuthContext, requestId
   return fill(tx, auth, r, instructorId, flags, now);
 }
 
-/**
- * An owner or admin putting someone on a class as cover straight away, with no request first.
- * If cover was already requested, that request is filled (and everyone asked is told it's sorted);
- * otherwise one is recorded as filled, so it shows under Covered like any other.
- */
-export async function coverDirectly(tx: DbOrTx, auth: AuthContext, sessionId: string, instructorId: string, flags: Flags, now = new Date()) {
+async function upcomingForCover(tx: DbOrTx, auth: AuthContext, sessionId: string, now: Date) {
   if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers.");
   const s = await lockSession(tx, auth.orgId, sessionId);
   if (s.status !== "scheduled" || s.startsAt <= now) throw conflict("class_not_upcoming", "Cover can only be arranged for upcoming classes.");
+  return s;
+}
+
+/**
+ * An owner or admin putting someone on a class as cover straight away, with no request first, or
+ * changing who covers a class that's already covered.
+ * If cover was requested, that request is filled (and everyone asked is told it's sorted);
+ * otherwise the cover is recorded as filled, so it shows under Covered like any other.
+ */
+export async function coverDirectly(tx: DbOrTx, auth: AuthContext, sessionId: string, instructorId: string, flags: Flags, now = new Date()) {
+  const s = await upcomingForCover(tx, auth, sessionId, now);
   if (instructorId === s.instructorId) throw badRequest("already_teaching", "They're already teaching this class. Choose someone else to cover.");
+  if (instructorId === s.coverForInstructorId) throw badRequest("usual_instructor", "They usually teach this class. To give it back to them, end cover instead.");
   const teachers = await staffIds(tx, auth.orgId, ["owner", "admin", "instructor"]);
   if (!teachers.includes(instructorId)) throw notFound("instructor");
-  const [open] = await tx
-    .select()
-    .from(substituteRequests)
-    .where(and(eq(substituteRequests.sessionId, s.id), inArray(substituteRequests.status, ["open", "awaiting_approval"])))
-    .for("update");
-  const org = await getOrg(tx, auth.orgId);
-  const r =
-    open ??
-    (
-      await tx
-        .insert(substituteRequests)
-        .values({ orgId: auth.orgId, sessionId: s.id, requestedBy: auth.userId, originalInstructorId: s.instructorId, approvalMode: org.substituteApproval, invitedInstructorIds: [instructorId] })
-        .returning()
-    )[0]!;
-  return fill(tx, auth, r, instructorId, flags, now);
+  const open = await openCoverRequest(tx, s.id);
+  if (open) return fill(tx, auth, open, instructorId, flags, now);
+  const updated = await putOnClass(tx, auth, s, instructorId, flags, now);
+  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: s.coverForInstructorId ? "cover.changed" : "cover.assigned", entityType: "session", entityId: s.id, details: { instructorId, from: s.instructorId } });
+  return (await tx.select().from(substituteRequests).where(and(eq(substituteRequests.sessionId, updated.id), eq(substituteRequests.status, "filled"))))[0]!;
+}
+
+/** An owner or admin ending cover before the class: the usual instructor teaches it again. */
+export async function endCover(tx: DbOrTx, auth: AuthContext, sessionId: string, flags: Flags, now = new Date()) {
+  const s = await upcomingForCover(tx, auth, sessionId, now);
+  const usual = s.coverForInstructorId;
+  if (!usual) throw conflict("not_covered", "This class isn't being covered.");
+  const teachers = await staffIds(tx, auth.orgId, ["owner", "admin", "instructor"]);
+  if (!teachers.includes(usual)) throw conflict("usual_instructor_gone", "The usual instructor is no longer on your team. Change cover to someone else instead.");
+  await putOnClass(tx, auth, s, usual, flags, now);
+  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "cover.ended", entityType: "session", entityId: s.id, details: { coveredBy: s.instructorId } });
+  return { sessionId: s.id, instructorId: usual };
 }
 
 export async function cancelSubRequest(tx: DbOrTx, auth: AuthContext, requestId: string, now = new Date()) {
@@ -233,7 +249,7 @@ export async function teachingList(db: DbOrTx, classTypeId: string): Promise<str
 export async function coverOptions(db: DbOrTx, auth: AuthContext, sessionId: string) {
   if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers.");
   const s = await getSession(db, auth.orgId, sessionId);
-  const ids = (await staffIds(db, auth.orgId, ["instructor"])).filter((id) => id !== s.instructorId);
+  const ids = (await staffIds(db, auth.orgId, ["instructor"])).filter((id) => id !== s.instructorId && id !== s.coverForInstructorId);
   const list = new Set(await teachingList(db, s.classTypeId));
   const options = [];
   for (const id of ids) {
@@ -251,7 +267,7 @@ export async function listSubRequests(db: DbOrTx, auth: AuthContext, statuses: R
     .from(substituteRequests)
     .innerJoin(classSessions, eq(classSessions.id, substituteRequests.sessionId))
     .innerJoin(classTypes, eq(classTypes.id, classSessions.classTypeId))
-    .where(and(eq(substituteRequests.orgId, auth.orgId), inArray(substituteRequests.status, statuses), opts.upcomingOnly ? gt(classSessions.endsAt, now) : undefined))
+    .where(and(eq(substituteRequests.orgId, auth.orgId), inArray(substituteRequests.status, statuses), opts.upcomingOnly ? and(gt(classSessions.endsAt, now), eq(classSessions.status, "scheduled")) : undefined))
     .orderBy(classSessions.startsAt);
   // Instructors see requests they made or were asked to cover.
   const manager = isManager(auth);

@@ -28,6 +28,13 @@ export async function substituteRoutes(app: FastifyInstance) {
     return withFlags(app, acknowledge, (tx, flags) => svc.coverDirectly(tx, req.auth, id, instructorId, flags));
   });
 
+  /** Owners and admins: end cover before the class, so the usual instructor teaches it again. */
+  app.post("/sessions/:id/cover/end", async (req) => {
+    const { id } = parse(idParam, req.params);
+    const { acknowledge } = parse(schemas.respondToSub, req.body ?? {});
+    return withFlags(app, acknowledge, (tx, flags) => svc.endCover(tx, req.auth, id, flags));
+  });
+
   app.get("/substitute-requests", async (req) => {
     const { status, upcoming } = parse(listQuery, req.query);
     return svc.listSubRequests(app.db, req.auth, status ? [status] : ["open", "awaiting_approval"], { upcomingOnly: upcoming });

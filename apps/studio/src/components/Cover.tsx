@@ -7,7 +7,8 @@ import { Modal } from "./Modal";
 
 /**
  * Cover: an instructor asks for someone to take their class, and the studio's owners and admins
- * choose who is asked, approve whoever offers, or give the class straight to someone.
+ * choose who is asked, approve whoever offers, or give the class straight to someone. Until the
+ * class starts, they can change who covers or end cover (the usual instructor is back).
  * The API decides who may do what and asks before anything unusual (someone already teaching then).
  */
 
@@ -124,26 +125,59 @@ export function ArrangeCover({ c, onClose, onDone }: { c: CoverClass; onClose():
   );
 }
 
-/** An owner or admin giving a class that already has a cover request straight to someone, without waiting for replies. */
-export function AssignCover({ c, onClose, onDone }: { c: CoverClass; onClose(): void; onDone(msg: string): void }) {
+/** Who's covering a class, and for whom. */
+export interface Covering { name: string; forName: string }
+
+/**
+ * An owner or admin giving a class straight to someone: one that already has a cover request, or
+ * (with `covering`) changing who covers it.
+ */
+export function AssignCover({ c, covering, onClose, onDone }: { c: CoverClass; covering?: Covering; onClose(): void; onDone(msg: string): void }) {
   const [o, err] = useOptions(c.id);
   const [pick, setPick] = useState("");
   const confirm = useConfirm();
   const save = () => {
     const who = o?.options.find((x) => x.id === pick);
     if (!who) return;
-    void confirm.run((ack) => api("POST", `/sessions/${c.id}/cover`, { instructorId: pick, acknowledge: ack }), () => onDone(`${who.name} is covering. They, the usual instructor and booked clients have been told.`));
+    void confirm.run(
+      (ack) => api("POST", `/sessions/${c.id}/cover`, { instructorId: pick, acknowledge: ack }),
+      () => onDone(covering ? `${who.name} is covering instead of ${covering.name}. They, ${first(covering.name)} and booked clients have been told.` : `${who.name} is covering. They, the usual instructor and booked clients have been told.`),
+    );
   };
   return (
-    <Modal title="Assign cover" onClose={onClose} onSubmit={save} footer={<>
+    <Modal title={covering ? "Change cover" : "Assign cover"} onClose={onClose} onSubmit={save} footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy || !pick}>Assign</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy || !pick}>{covering ? "Change cover" : "Assign"}</button>
     </>}>
-      <span className="hint">{what(c)}. The class is theirs straight away; anyone else who was asked is told it's sorted.</span>
+      <span className="hint">{what(c)}. {covering
+        ? `${covering.name} is covering for ${covering.forName}. Choose who covers instead; the class is theirs straight away. To give it back to ${first(covering.forName)}, use End cover.`
+        : "The class is theirs straight away; anyone else who was asked is told it's sorted."}</span>
       {err && <Notice kind="error">{err}</Notice>}
       {!o && !err && <span className="muted">Loading…</span>}
-      {o && <WhoPicker o={o} multi={false} picked={new Set(pick ? [pick] : [])} onToggle={setPick} />}
+      {o && !o.options.length && <Notice kind="info">There's no other instructor. Add instructors under Team.</Notice>}
+      {o && o.options.length > 0 && <WhoPicker o={o} multi={false} picked={new Set(pick ? [pick] : [])} onToggle={setPick} />}
       {confirm.node}
     </Modal>
   );
 }
+
+/** An owner or admin ending cover before the class: the usual instructor teaches it again. */
+export function EndCover({ c, covering, onClose, onDone }: { c: CoverClass; covering: Covering; onClose(): void; onDone(msg: string): void }) {
+  const confirm = useConfirm();
+  const save = () => void confirm.run(
+    (ack) => api("POST", `/sessions/${c.id}/cover/end`, { acknowledge: ack }),
+    () => onDone(`Cover ended. ${covering.forName} is teaching again; they, ${first(covering.name)} and booked clients have been told.`),
+  );
+  return (
+    <Modal title="End cover?" onClose={onClose} onSubmit={save} footer={<>
+      <button type="button" className="btn ghost" onClick={onClose}>Keep cover</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy}>End cover</button>
+    </>}>
+      <span className="hint">{what(c)}</span>
+      <p><b>{covering.forName}</b> teaches this class again, instead of {covering.name}. {first(covering.forName)}, {first(covering.name)} and booked clients are told by email and push.</p>
+      {confirm.node}
+    </Modal>
+  );
+}
+
+const first = (name: string) => name.split(" ")[0];

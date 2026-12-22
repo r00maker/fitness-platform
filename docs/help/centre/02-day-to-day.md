@@ -168,7 +168,7 @@ id: cover
 title: Cover requests
 category: Day to day
 summary: Instructors ask for cover; owners and admins assign someone straight away, or ask first and approve.
-keywords: cover, substitute, sub, replacement instructor, swap instructor, can't teach, sick, cover request, assign cover
+keywords: cover, substitute, sub, replacement instructor, swap instructor, can't teach, sick, cover request, assign cover, change cover, end cover, undo cover
 ---
 **Instructors:** open your class and choose **Ask for cover**, with a reason if you like. The request goes to the instructors who can teach that class, and the studio's admins are told. Your request shows under **Your requests** on the **Cover requests** page until it's sorted, and you can cancel it there.
 
@@ -186,6 +186,15 @@ If you assign someone who's already teaching at that time, you're asked first. *
 - or **cancel the request** if the class no longer needs cover.
 
 Whoever covers, the usual instructor and booked clients are told. Classes covered and still to come are listed under **Covered**.
+
+**Changing or ending cover:** until the class starts, a covered class has two buttons, on the class and on its **Covered** card:
+
+- **Change cover** gives it to someone else, still as cover for the usual instructor.
+- **End cover** gives it back to the usual instructor.
+
+Whoever was covering, whoever takes over and booked clients are told. If the usual instructor now teaches somewhere else at that time, you're asked first.
+
+**Cover and Edit:** **Edit** changes who *usually* teaches a class. While a class is covered, Edit shows who's covering and sends you to Change cover or End cover. If you change the instructor in Edit while cover is being arranged, you're asked first, and the request is closed. For a class that's already happened, Edit can still mark who taught it as cover, so pay is right.
 
 ![Cover requests: each class that needs cover, who's been asked and who offered.](img/cover.webp)
 
