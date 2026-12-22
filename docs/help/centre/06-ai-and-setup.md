@@ -57,7 +57,24 @@ keywords: studio rules, policies, settings, booking window, cancellation window,
 ![Studio rules: type a word to see just those settings.](img/studio-rules.webp "Settings that differ from the usual for your kind of studio are marked Changed.")
 
 - **Search:** type a word like "cancel", "waitlist" or "pay" in the box at the top to see just those settings.
-- **Changed:** settings that differ from the usual for your kind of studio are marked **Changed**, with a link to put the usual value back.
+- **Saving:** change as many settings as you like, then **Save studio rules** at the bottom. Settings you've changed are marked until you save, and **Undo changes** puts them back. If something needs fixing (a fee switched on with no amount, say), the message shows by that setting.
+
+The rules are grouped as **Booking**, **Cancellations and fees**, **Waivers and spots**, **Reviews and celebrations**, **Waitlist**, **Package extensions and rollovers**, **Payroll**, and **Instructors and cover**. They apply to every location.
+
+---
+id: rooms
+title: Locations and rooms
+category: Setup
+summary: Add, change or remove the rooms at each location, with named spots clients choose from.
+keywords: locations, rooms, studio rooms, spots, spot booking, reformers, bikes, layout, room capacity, remove room
+---
+**Setup, Locations & rooms** shows each location (set up with you when you join) and its rooms: how many each holds, any named spots, and how many classes are in each this week.
+
+- **+ Add room:** a name, then either how many people it holds, or **Clients choose a spot** with the spots' names (type a name and how many, then **Number them**) and how many sit in each row. You see the room as clients will.
+- **Edit** changes any of that. If upcoming classes are bigger than the room would hold, or booked spots would no longer exist, you're asked first (those bookings keep their place, just without a spot number).
+- **Remove** moves the room's upcoming classes, and any templates or repeating classes that use it, to another room at the same location, or leaves them at the location without a room. Past classes keep it in their history.
+
+One open space? You don't need rooms: choose "No room" when you add a class. Need another location? Get in touch and we'll add it for you.
 
 ---
 id: class-types
