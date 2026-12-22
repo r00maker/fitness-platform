@@ -8,6 +8,8 @@ const url = process.env.E2E_DATABASE_URL;
 if (!url || !/_e2e\b|_e2e$/.test(url)) throw new Error("Set E2E_DATABASE_URL to a database whose name ends in _e2e (it is wiped).");
 process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = url;
+// The browser checks sign in and out many times a minute from one address.
+process.env.RATE_LIMITS_OFF = "true";
 process.env.AUTH_DEV_SECRET ||= "e2e-secret-e2e-secret-e2e-secret-0123456789";
 process.env.CORS_ORIGINS = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
 process.env.PUBLIC_APP_URL = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
@@ -24,7 +26,9 @@ await migrate(db, { migrationsFolder: new URL("../../drizzle", import.meta.url).
 const [org] = await db.insert(S.organizations).values({ name: "Harbour Pilates", slug: "harbour-pilates", timezone: "Asia/Singapore", currency: "SGD", waiverRequired: true, clientsNeedPackage: true, bookingIntro: "Small reformer and mat classes by the harbour. New here? Start with the 5-class pack.", lifecycle: "live" }).returning();
 const [owner] = await db.insert(S.users).values({ firstName: "Olivia", lastName: "Tan", email: "owner@harbour.test" }).returning();
 const [ana] = await db.insert(S.users).values({ firstName: "Ana", lastName: "Lim", email: "ana@harbour.test" }).returning();
-await db.insert(S.memberships).values([{ orgId: org!.id, userId: owner!.id, role: "owner" }, { orgId: org!.id, userId: ana!.id, role: "instructor" }]);
+// A second instructor, to cover Ana's classes.
+const [kai] = await db.insert(S.users).values({ firstName: "Kai", lastName: "Wong", email: "kai@harbour.test" }).returning();
+await db.insert(S.memberships).values([{ orgId: org!.id, userId: owner!.id, role: "owner" }, { orgId: org!.id, userId: ana!.id, role: "instructor" }, { orgId: org!.id, userId: kai!.id, role: "instructor" }]);
 const [tp] = await db.insert(S.locations).values({ orgId: org!.id, name: "Keppel Bay", address: "2 Keppel Bay Vista, Singapore", timezone: "Asia/Singapore" }).returning();
 const [hv] = await db.insert(S.locations).values({ orgId: org!.id, name: "Sentosa Cove", timezone: "Asia/Singapore" }).returning();
 const [reformer] = await db.insert(S.classTypes).values({ orgId: org!.id, name: "Reformer Flow", color: "#4F46E5", description: "A full-body reformer class for every level. Grip socks needed." }).returning();

@@ -31,6 +31,7 @@ const I = {
   home: <path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z" />,
   cal: <><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M9 3.5v4M15 3.5v4" /></>,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  swap: <path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7" />,
   people: <><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19" /></>,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
@@ -59,6 +60,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const nav = [
     { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
     { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
+    ...(studio.role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
     ...(studio.role === "owner" || studio.role === "admin" ? [{ to: "/clients", label: "Clients", icon: "people" as const }] : []),
   ];
   return (

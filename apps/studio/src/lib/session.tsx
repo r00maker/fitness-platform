@@ -17,6 +17,8 @@ interface Ctx {
   signedIn: boolean;
   email: string | null;
   firstName: string | null;
+  /** The signed-in person (for "your request", "your class"). */
+  userId: string | null;
   /** Studios where they're staff. */
   studios: StudioChoice[];
   /** Studios where they're only a client (told to use the client app). */
@@ -37,6 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
   const [firstName, setFirstName] = useState<string | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
   const [studios, setStudios] = useState<StudioChoice[]>([]);
   const [clientOnly, setClientOnly] = useState(false);
   const [chosen, setChosen] = useState<string | null>(remembered);
@@ -46,11 +49,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       if (!(await auth.token())) { setSignedIn(false); setStudios([]); return; }
-      const mine = await api<{ firstName: string | null; studios: { id: string; name: string; slug: string | null; role: string; sample?: boolean }[] }>("GET", "/me/studios", undefined, { studio: null });
+      const mine = await api<{ userId: string | null; firstName: string | null; studios: { id: string; name: string; slug: string | null; role: string; sample?: boolean }[] }>("GET", "/me/studios", undefined, { studio: null });
       const staff = mine.studios.filter((s): s is StudioChoice => (STAFF_ROLES as string[]).includes(s.role));
       setSignedIn(true);
       setEmail(await auth.email());
       setFirstName(mine.firstName);
+      setUserId(mine.userId);
       setStudios(staff);
       setClientOnly(!staff.length && mine.studios.length > 0);
       // Keep the remembered studio if they're still staff there; with only one, use it.
@@ -81,7 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try { localStorage.removeItem(KEY); } catch { /* ignore */ }
     setChosen(null); setSignedIn(false); setStudios([]);
   }, []);
-  return <SessionCtx.Provider value={{ loading, signedIn, email, firstName, studios, clientOnly, studio, trial, choose, refresh, signOut }}>{children}</SessionCtx.Provider>;
+  return <SessionCtx.Provider value={{ loading, signedIn, email, firstName, userId, studios, clientOnly, studio, trial, choose, refresh, signOut }}>{children}</SessionCtx.Provider>;
 }
 
 export function useSession() {

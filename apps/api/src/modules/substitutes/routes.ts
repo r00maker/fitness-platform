@@ -7,7 +7,11 @@ import { requireRole } from "../../plugins/auth.js";
 import * as svc from "./service.js";
 
 const idParam = z.object({ id: schemas.id });
-const listQuery = z.object({ status: z.enum(SUB_REQUEST_STATUSES).optional() });
+const listQuery = z.object({
+  status: z.enum(SUB_REQUEST_STATUSES).optional(),
+  /** Only classes that haven't ended (e.g. "Covered" on the cover page). */
+  upcoming: z.stringbool().optional(),
+});
 
 export async function substituteRoutes(app: FastifyInstance) {
   app.addHook("preHandler", async (req) => requireRole(req, ["owner", "admin", "instructor"]));
@@ -18,8 +22,8 @@ export async function substituteRoutes(app: FastifyInstance) {
   });
 
   app.get("/substitute-requests", async (req) => {
-    const { status } = parse(listQuery, req.query);
-    return svc.listSubRequests(app.db, req.auth, status ? [status] : ["open", "awaiting_approval"]);
+    const { status, upcoming } = parse(listQuery, req.query);
+    return svc.listSubRequests(app.db, req.auth, status ? [status] : ["open", "awaiting_approval"], { upcomingOnly: upcoming });
   });
   app.post("/substitute-requests", async (req, reply) => {
     const input = parse(schemas.createSubRequest, req.body);

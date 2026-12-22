@@ -224,7 +224,7 @@ function SellPackage({ c, onClose, onDone }: DialogProps) {
         <label className="fld">How they paid
           <select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>
-        <label className="fld">Note <span className="hint">(optional, for your team)</span>
+        <label className="fld"><span>Note <span className="hint">(optional, for your team)</span></span>
           <input type="text" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
       </>}
@@ -259,7 +259,7 @@ function EditTags({ c, onClose, onDone }: DialogProps) {
           {!all.length && <span className="muted">No tags yet. Make the first one below.</span>}
         </fieldset>
       )}
-      <label className="fld">New tag <span className="hint">(optional)</span>
+      <label className="fld"><span>New tag <span className="hint">(optional)</span></span>
         <input type="text" maxLength={40} value={fresh} onChange={(e) => setFresh(e.target.value)} placeholder="e.g. Regular, Teacher training" />
       </label>
       {confirm.node}
