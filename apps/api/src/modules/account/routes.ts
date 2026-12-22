@@ -38,7 +38,7 @@ export async function accountRoutes(app: FastifyInstance) {
       .where(and(eq(memberships.userId, sub), eq(memberships.active, true)))
       .orderBy(asc(organizations.name));
     const [u] = await db.select({ firstName: users.firstName }).from(users).where(eq(users.id, sub));
-    return { hasAccount: !!u, firstName: u?.firstName ?? null, studios: rows };
+    return { hasAccount: !!u, userId: u ? sub : null, firstName: u?.firstName ?? null, studios: rows };
   });
 
   if (config.NODE_ENV !== "production" && config.AUTH_DEV_SECRET && !config.AUTH_JWKS_URL) {

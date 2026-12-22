@@ -402,3 +402,19 @@ details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: v
   .tbl.cards tr.click:hover td, .tbl.cards tr.click:focus-visible td { background: none; }
   .tbl.cards tr.click:hover, .tbl.cards tr.click:focus-visible { background: color-mix(in srgb, var(--sunk) 60%, transparent); }
 }
+
+/* Cover */
+.pickrow.who input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--accent); }
+.pickrow.who > .txt { flex: 1; }
+.pickrow.who:has(input:checked) { background: var(--sunk); }
+.covergrp { display: flex; flex-direction: column; gap: 10px; }
+.covergrp > h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-family: inherit; font-weight: 600; margin: 4px 0 0; }
+.reqcard { border-left: 4px solid var(--t, var(--accent)); }
+.reqcard .when { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.reqcard .when b { font-size: 15px; }
+.reqcard .who { display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; color: var(--muted); }
+.reqcard .who b { color: var(--fg); font-weight: 600; }
+.resp { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; padding: 2px 8px 2px 3px; border-radius: 999px; background: var(--sunk); color: var(--muted); }
+.resp .av.xs { margin: 0; }
+.resp.yes { background: var(--ok-soft); color: var(--ok); }
+.resp.no { background: var(--danger-soft); color: var(--danger); }

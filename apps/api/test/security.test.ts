@@ -42,6 +42,12 @@ describe("security", () => {
     expect(() => loadConfig({ ...base, AUTH_ISSUER: "https://auth.example.com", AUTH_AUDIENCE: "studio-app" })).not.toThrow();
   });
 
+  it("refuses to start in production with rate limits switched off (that's for local browser checks only)", () => {
+    const base = { NODE_ENV: "production", DATABASE_URL: "postgres://x@localhost/db", AUTH_JWKS_URL: "https://auth.example.com/.well-known/jwks.json", AUTH_ISSUER: "https://auth.example.com", AUTH_AUDIENCE: "studio-app" };
+    expect(() => loadConfig({ ...base, RATE_LIMITS_OFF: "true" })).toThrow(/RATE_LIMITS_OFF/);
+    expect(loadConfig(base).RATE_LIMITS_OFF).toBe(false);
+  });
+
   it("refuses to start with Postmark chosen but no token, so a half-done email setup fails the deploy", () => {
     const base = { NODE_ENV: "production", DATABASE_URL: "postgres://x@localhost/db", AUTH_JWKS_URL: "https://auth.example.com/.well-known/jwks.json", AUTH_ISSUER: "https://auth.example.com", AUTH_AUDIENCE: "studio-app", EMAIL_PROVIDER: "postmark" };
     expect(() => loadConfig(base)).toThrow(/POSTMARK_TOKEN is required/);

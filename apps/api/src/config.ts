@@ -19,6 +19,8 @@ const envSchema = z
      * limits. 1 suits most hosts (Render, Fly, Railway, a single AWS load balancer); 0 = none.
      */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+    /** Local browser checks only: they sign in and out many times a minute from one address. Refused in production. */
+    RATE_LIMITS_OFF: z.stringbool().default(false),
     EMAIL_PROVIDER: z.enum(["console", "postmark"]).default("console"),
     POSTMARK_TOKEN: z.string().optional(),
     EMAIL_FROM: z.string().default("Skedoo <hello@skedoo.io>"),
@@ -97,6 +99,9 @@ const envSchema = z
     }
     if (env.NODE_ENV === "production" && (!env.AUTH_ISSUER || !env.AUTH_AUDIENCE)) {
       ctx.addIssue({ code: "custom", message: "AUTH_ISSUER and AUTH_AUDIENCE are required in production, so only tokens your sign-in provider issued for this app are accepted" });
+    }
+    if (env.NODE_ENV === "production" && env.RATE_LIMITS_OFF) {
+      ctx.addIssue({ code: "custom", message: "RATE_LIMITS_OFF is for local browser checks and must not be set in production" });
     }
     if (env.NODE_ENV === "production" && env.AUTH_DEV_SECRET) {
       ctx.addIssue({ code: "custom", message: "AUTH_DEV_SECRET must not be set in production" });

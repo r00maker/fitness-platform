@@ -96,6 +96,7 @@ export async function buildApp(opts: { config: Config; db: Db }) {
     max: 600,
     timeWindow: "1 minute",
     keyGenerator: (req) => req.ip,
+    ...(opts.config.RATE_LIMITS_OFF ? { allowList: () => true } : {}),
   });
 
   app.setErrorHandler((err: FastifyError | AppError, req, reply) => {

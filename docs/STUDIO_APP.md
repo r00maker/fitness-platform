@@ -4,7 +4,7 @@
 
 Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React Router, with no state library. Each page loads what it shows from the API, and the API decides what each role may see and do.
 
-## What's built (stages 1, 2a, 2b and 3)
+## What's built (stages 1 to 4)
 
 | Address | What |
 |---|---|
@@ -12,12 +12,13 @@ Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React
 | (signed in, no studio chosen) | **Which studio**, for people on more than one team. Someone who's only a client is told to use the studio's app; someone on no team is told to ask their owner for an invitation, or to book a walkthrough if they're new to Skedoo. |
 | `/` | **Home** (instructors: **My day**). Today (people booked, how full, up next), today's classes with what needs doing, needs attention, the week ahead, and how it's going. On phones, what needs attention comes straight after Today. |
 | `/schedule` | **Schedule** (instructors: **My schedule**, their own classes only). Day, week and month, location and instructor filters, Show cancelled, and the class-type key (tap a type to show only it). It looks like the preview: the week (on computers) and the day are hour by hour, each class placed at its time and as tall as it is long, side by side when they overlap, with the red line for now. A class's full name always shows (names wrap; a short block drops its second line, then grows over the grid). Week blocks show the time, name, who teaches and how full; day blocks add the room and a fill bar. Warnings (double-booked, no instructor) show as a small mark. The month grid shows each class's time and teacher. Phones get the week as a list and the month as a grid of days with dots and the chosen day's classes. The view, date, filters and types are in the address. The schedule uses the whole width of the screen, ultrawide included; Home and a class's page stop at 1680px, centred, so lists stay easy to read. |
+| `/cover` | **Cover requests** (owners, admins and instructors; not Front of House). Owners and admins: **Needs attention** (every class needing cover: who asked and why, who was asked and each reply, with **Approve** for each instructor who offered, **Assign someone**, **Cancel request** and **Open class**) and **Covered** (filled requests for classes still to come). The heading says how the studio gives cover (first to accept, or approved by an owner or admin). Instructors: **Asked of you** (**I can cover** / **I can't**, then what they said) and **Your requests** (with **Cancel request**). `GET /substitute-requests` (with `?status=filled&upcoming=true` for Covered) now includes the class's time and colour, names, who was asked with their replies, and the viewer's own reply. |
 | `/clients` | **Clients** (owners and admins only; the API's `viewClientDetails`). Everyone, as in the preview's table: name (and ClassPass), waiver (when the studio asks for one), health notes, the packages they can use with classes left, classes attended (or New), last class, nett spend and tags. Search by name, email or phone, filter by a tag, sort by name, classes, last class or spend (`GET /clients/overview`). On phones each client is a card with a Sort menu, showing only what's worth seeing (a done waiver or an empty column is left out). |
 | `/clients/:id` | **A client:** attended, no-shows and late cancels; phone and email (tap to call or write); whether they show on class lists; waiver, health notes and tags; packages (usable first, past ones folded away); classes coming up and their history, each linking to the class; fees (`GET /clients/:id`, `GET /clients/:id/packages`). Owners and admins can **Mark done** (or **Undo**, with a reason) the waiver, **+ Add** a health note or mark one **Resolved**, edit **tags** (or make a new one), **Sell a package** paid at the desk (package, how they paid, a note; `POST /clients/:id/packages`), and **Waive** a pending fee with a reason. |
-| `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. Owners and admins also get **Edit**, **Duplicate to next week** and **Cancel class**, and book clients in (below). |
+| `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. Owners and admins also get **Edit**, **Duplicate to next week**, **Arrange cover** and **Cancel class**, and book clients in (below). An instructor gets **Ask for cover** on their own upcoming classes. Once cover is requested, the page says so and links to Cover requests (`coverRequest` on `GET /sessions/:id`). |
 
 On every page:
-- **The menu:** on the left on computers, behind ☰ on phones. It holds the pages above (Clients for owners and admins only), **Help centre** (a signed 12-hour link from `GET /help/link`, in a new tab), the studio switcher (for people on more than one team), and Sign out.
+- **The menu:** on the left on computers, behind ☰ on phones. It holds the pages above (Cover requests for owners, admins and instructors; Clients for owners and admins only), **Help centre** (a signed 12-hour link from `GET /help/link`, in a new tab), the studio switcher (for people on more than one team), and Sign out.
 - **The trial bar,** while the studio is on a free trial: days left and what the trial doesn't include.
 
 **Adding and changing classes (owners and admins; `components/ClassForm.tsx`).** The preview's class form, as a dialog on computers and a sheet from the bottom on phones. It opens from **+ New class** on Home and the Schedule, or by double-clicking an empty time on the week or day (that day, to the quarter hour).
@@ -36,6 +37,12 @@ On every page:
 - **Refunds from a class are class credits only.** Cancelling a class or a booking gives the class back, or nothing; a refund after the class gives the class back, or a free class credit. Money is refunded in Stripe or, later, on the Transactions page (the sale's refund), never from a class. The API enforces this: `original_payment` is refused on these endpoints.
 - The class list now says how each person paid (`payment`, `packageName`, `packageKind` on `GET /sessions/:id`), so cancelling can offer the class back.
 
+**Cover (`components/Cover.tsx`).** As in the preview.
+- **Ask for cover** (an instructor, their own upcoming class): a reason or note; it goes to the class's teaching list and the admins are told (`POST /substitute-requests`).
+- **Arrange cover** (owners and admins): every other instructor, marked if they teach this class or are busy then, with the suggested ones ticked (`GET /sessions/:id/cover-options`); a note; **Send request** asks the ticked ones.
+- **Assign cover** (from Cover requests): pick one instructor; the class is theirs straight away (`POST /substitute-requests/:id/assign`; the API asks first if they're teaching at that time).
+- The app knows who's signed in (`userId` on `GET /me/studios`), for "your class" and "your requests".
+
 **Anything unusual is asked first.** When the API asks before doing something unusual (`needs_confirmation`, such as checking everyone in before the class has started), the app shows the API's own words with **Yes, go ahead** and **No**. Yes sends the action again with that question answered (`components/Confirm.tsx`).
 
 ## Next (stage 2 and on)
@@ -44,7 +51,7 @@ The menu says more pages are on the way. In order:
 1. ~~Adding and changing classes~~ (done). Still to come for classes: dragging a class to a new time, Edit many, Arrange cover, and appointments.
 2. ~~Booking a client in, moving and cancelling bookings~~ (done). Still to come: picking a spot in rooms with spot booking, ClassPass bookings, and holding a spot from the waitlist by hand.
 3. ~~Clients~~ (done). Still to come: the preview's filters and saved segments (with emailing them), which belong with Marketing.
-4. Cover requests.
+4. ~~Cover requests~~ (done).
 5. Packages and Sales.
 6. Setup.
 7. The rest of the preview's pages.
@@ -76,7 +83,7 @@ It expects the API on `http://localhost:3000`, and dev sign-in when `VITE_AUTH` 
 pnpm --filter @studio/studio e2e
 ```
 
-`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 161 checks:
+`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 187 checks:
 - **The owner:**
   - Home, with up next and the week ahead;
   - the week filling the screen at 1280, 1920, 2560 and 3440px wide (Home centred at a reading width);
@@ -89,8 +96,9 @@ pnpm --filter @studio/studio e2e
   - booking clients: Add client finds Zoe and picks her 5-class pack (a class is used); Leo has no package, which is explained, asked about, then booked as pay at the studio; moving Leo to the 5pm class the next day; cancelling Zoe in good time gives the class back; a full class offers the waitlist, and Remove takes her off it;
   - Clients: everyone listed with waiver, health, package, classes, last class, spend and tags, Zoe's pack on her row; sorting by classes (the Sort menu and cards on phones); search finding Zoe; her page with details, packages, classes and fees; adding a health note and marking it resolved; adding a new tag; selling her an unlimited membership paid in cash;
   - Help centre opening, signed in.
-- **The instructor:** My day and My schedule, with no instructor filter; no Clients in the menu, and the Clients page doesn't open; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.
+- **The instructor:** My day and My schedule, with no instructor filter; no Clients in the menu, and the Clients page doesn't open; Cover requests in the menu; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.
+- **Cover:** Ana asks for cover on her class with a reason and sees it under Your requests; Kai (a second instructor) sees it under Asked of you with her reason and offers; the owner sees it needs approval with Kai's reply, approves Kai, and the class is his; the owner arranges cover on another class (Kai ticked, as he's free), it shows as arranged for Ana, and Assign gives it to Kai straight away.
 - **A client's account:** pointed to the studio's app.
 - **A new trial studio:** the trial bar.
 
-Every page is checked for no sideways scrolling and no page errors. Screenshots go to `e2e/shots/`, which git ignores.
+Every page is checked for no sideways scrolling and no page errors. The local API runs with `RATE_LIMITS_OFF`, since the checks sign in and out many times a minute from one address; the API refuses to start with it in production. Screenshots go to `e2e/shots/`, which git ignores.

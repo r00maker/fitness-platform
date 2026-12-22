@@ -46,3 +46,28 @@ describe("substitutes", () => {
     expect(approved.body.status).toBe("filled");
   });
 });
+
+describe("the cover requests page", () => {
+  it("lists each request with the class, who asked, who was asked and their replies", async () => {
+    const { s, sessionId } = await classFor("manual");
+    const req = await s.ana.call("POST", "/substitute-requests", { sessionId, reason: "Physio" });
+    expect((await s.owner.call("GET", `/sessions/${sessionId}`)).body.coverRequest).toMatchObject({ id: req.body.id, status: "open" });
+    await s.ben.call("POST", `/substitute-requests/${req.body.id}/accept`);
+
+    const [mine] = (await s.owner.call("GET", "/substitute-requests")).body;
+    expect(mine).toMatchObject({
+      id: req.body.id, status: "awaiting_approval", reason: "Physio", requestedByName: expect.stringMatching(/^Ana /), originalInstructorName: expect.stringMatching(/^Ana /), arrangedByManager: false,
+      session: { sessionId, className: "Reformer Pilates", startsAt: expect.any(String), color: "#4F46E5" },
+      asked: [{ id: s.ben.id, name: expect.stringMatching(/^Ben /), reply: "accepted" }],
+    });
+    // Ben sees it as asked of him, with his reply; Ana sees her own request.
+    expect((await s.ben.call("GET", "/substitute-requests")).body[0]).toMatchObject({ youWereAsked: true, yourReply: "accepted" });
+    expect((await s.ana.call("GET", "/substitute-requests")).body[0]).toMatchObject({ youWereAsked: false, yourReply: null });
+
+    // Filled: on the "Covered" list while the class is still to come, and off the open list.
+    await s.owner.call("POST", `/substitute-requests/${req.body.id}/approve`, { instructorId: s.ben.id });
+    expect((await s.owner.call("GET", "/substitute-requests")).body).toEqual([]);
+    expect((await s.owner.call("GET", "/substitute-requests?status=filled&upcoming=true")).body[0]).toMatchObject({ filledByName: expect.stringMatching(/^Ben /), status: "filled" });
+    expect((await s.owner.call("GET", `/sessions/${sessionId}`)).body.coverRequest).toBeNull();
+  });
+});

@@ -35,7 +35,7 @@ describe("signing in from the web app", () => {
     const s = await studio();
     const t = await providerToken(s.owner.id);
     const r = await call(t, "GET", "/me/studios");
-    expect(r.json()).toMatchObject({ hasAccount: true, firstName: "Olivia", studios: [{ id: s.orgId, name: "Test Studio", role: "owner" }] });
+    expect(r.json()).toMatchObject({ hasAccount: true, userId: s.owner.id, firstName: "Olivia", studios: [{ id: s.orgId, name: "Test Studio", role: "owner" }] });
     expect((await app.inject({ method: "GET", url: "/v1/me/studios" })).statusCode).toBe(401);
   });
 
@@ -43,7 +43,7 @@ describe("signing in from the web app", () => {
     const s = await studio();
     const sub = crypto.randomUUID();
     const t = await providerToken(sub, { user_metadata: { email_verified: true } });
-    expect((await call(t, "GET", "/me/studios")).json()).toMatchObject({ hasAccount: false, studios: [] });
+    expect((await call(t, "GET", "/me/studios")).json()).toMatchObject({ hasAccount: false, userId: null, studios: [] });
     const j = await call(t, "POST", "/join", { studio: s.orgId, body: { firstName: "Nia", lastName: "Tan", marketingEmail: false, marketingPush: false, marketingWhatsapp: false } });
     expect(j.statusCode, j.body).toBe(201);
     expect((await call(t, "GET", "/me", { studio: s.orgId })).json()).toMatchObject({ id: sub, firstName: "Nia", role: "client" });

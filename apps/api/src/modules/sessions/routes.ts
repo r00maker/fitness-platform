@@ -129,6 +129,15 @@ export async function sessionRoutes(app: FastifyInstance) {
       waiverRequired: org.waiverRequired,
       instructor: await person(s.instructorId),
       cover: s.coverForInstructorId ? { forInstructor: await person(s.coverForInstructorId) } : null,
+      /** An open cover request on this class (staff only), so the class page can say cover is being arranged. */
+      coverRequest: isClient
+        ? undefined
+        : ((
+            await app.db
+              .select({ id: substituteRequests.id, status: substituteRequests.status, requestedBy: substituteRequests.requestedBy })
+              .from(substituteRequests)
+              .where(and(eq(substituteRequests.sessionId, s.id), inArray(substituteRequests.status, ["open", "awaiting_approval"])))
+          )[0] ?? null),
       booked: fullRoster ? rows.filter((r) => r.status === "confirmed").length : undefined,
       roster: rows.map(({ email, phone, spot, payment, pkgName, pkgKind, ...r }) => {
         const n = attended.get(r.clientId) ?? 0;

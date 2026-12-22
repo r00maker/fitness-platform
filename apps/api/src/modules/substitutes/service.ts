@@ -7,10 +7,10 @@
  *  - "Automatic" studios: the first instructor to accept gets the class.
  *    "Manual" studios: acceptances are collected and an admin picks one.
  */
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { can } from "@studio/shared";
 import type { DbOrTx } from "../../db/client.js";
-import { classSessions, classTypeInstructors, substituteRequests, substituteResponses, users } from "../../db/schema.js";
+import { classSessions, classTypeInstructors, classTypes, substituteRequests, substituteResponses, users } from "../../db/schema.js";
 import { audit } from "../../lib/audit.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import type { AuthContext } from "../../plugins/auth.js";
@@ -214,16 +214,50 @@ export async function coverOptions(db: DbOrTx, auth: AuthContext, sessionId: str
   return { hasTeachingList: list.size > 0, options, suggested };
 }
 
-export async function listSubRequests(db: DbOrTx, auth: AuthContext, statuses: RequestRow["status"][]) {
+export async function listSubRequests(db: DbOrTx, auth: AuthContext, statuses: RequestRow["status"][], opts: { upcomingOnly?: boolean } = {}, now = new Date()) {
   const rows = await db
-    .select()
+    .select({ r: substituteRequests, startsAt: classSessions.startsAt, endsAt: classSessions.endsAt, color: classTypes.color })
     .from(substituteRequests)
-    .where(and(eq(substituteRequests.orgId, auth.orgId), inArray(substituteRequests.status, statuses)))
-    .orderBy(substituteRequests.createdAt);
+    .innerJoin(classSessions, eq(classSessions.id, substituteRequests.sessionId))
+    .innerJoin(classTypes, eq(classTypes.id, classSessions.classTypeId))
+    .where(and(eq(substituteRequests.orgId, auth.orgId), inArray(substituteRequests.status, statuses), opts.upcomingOnly ? gt(classSessions.endsAt, now) : undefined))
+    .orderBy(classSessions.startsAt);
   // Instructors see requests they made or were asked to cover.
-  const visible = isManager(auth) ? rows : rows.filter((r) => r.requestedBy === auth.userId || canSeeRequest(r, auth.userId));
+  const manager = isManager(auth);
+  const visible = manager ? rows : rows.filter(({ r }) => r.requestedBy === auth.userId || canSeeRequest(r, auth.userId));
+  if (!visible.length) return [];
+  const responses = await db
+    .select({ requestId: substituteResponses.requestId, instructorId: substituteResponses.instructorId, accepted: substituteResponses.accepted })
+    .from(substituteResponses)
+    .where(inArray(substituteResponses.requestId, visible.map(({ r }) => r.id)));
+  const managers = new Set(await staffIds(db, auth.orgId, ["owner", "admin"]));
+  const everyone = await staffIds(db, auth.orgId, ["instructor"]);
+  const ids = new Set<string>(everyone);
+  for (const { r } of visible) [r.requestedBy, r.originalInstructorId, r.filledBy, ...r.invitedInstructorIds].forEach((id) => id && ids.add(id));
+  const people = await db.select({ id: users.id, f: users.firstName, l: users.lastName }).from(users).where(inArray(users.id, [...ids]));
+  const name = (id: string | null) => { const u = people.find((p) => p.id === id); return u ? `${u.f} ${u.l}`.trim() : null; };
   // Include the class details, since instructors can't open other people's classes on the calendar.
-  return Promise.all(visible.map(async (r) => ({ ...r, session: await describeSession(db, await getSession(db, auth.orgId, r.sessionId)) })));
+  return Promise.all(
+    visible.map(async ({ r, startsAt, endsAt, color }) => {
+      const replies = responses.filter((x) => x.requestId === r.id);
+      const reply = (id: string) => { const x = replies.find((y) => y.instructorId === id); return x ? (x.accepted ? "accepted" : "declined") : null; };
+      const askedIds = (r.invitedInstructorIds.length ? r.invitedInstructorIds : everyone).filter((id) => id !== r.originalInstructorId);
+      return {
+        ...r,
+        session: { ...(await describeSession(db, await getSession(db, auth.orgId, r.sessionId))), startsAt, endsAt, color },
+        requestedByName: name(r.requestedBy),
+        /** Asked for by an owner or admin (on the instructor's behalf, or for a class with no instructor). */
+        arrangedByManager: managers.has(r.requestedBy),
+        originalInstructorName: name(r.originalInstructorId),
+        filledByName: name(r.filledBy),
+        /** Who was asked, and what each said (accepted, declined, or not yet). */
+        asked: askedIds.map((id) => ({ id, name: name(id) ?? "Instructor", reply: reply(id) })),
+        /** What the person viewing said, if they were asked. */
+        yourReply: reply(auth.userId),
+        youWereAsked: askedIds.includes(auth.userId),
+      };
+    }),
+  );
 }
 
 /** Whether an instructor has been asked to cover this request. */

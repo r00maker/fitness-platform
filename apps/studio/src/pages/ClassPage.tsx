@@ -6,6 +6,7 @@ import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
+import { ArrangeCover, AskForCover } from "../components/Cover";
 import { AddClient, CancelBooking, MoveBooking, RefundBooking, canRefund, loadRules, type Booked, type Rules } from "../components/Bookings";
 
 type Attendance = "unmarked" | "present" | "no_show";
@@ -20,6 +21,7 @@ interface ClassDetail extends ExistingClass {
   roster?: RosterRow[]; waitlist?: { id: string; clientId: string; firstName: string; lastName: string; status?: string; position?: number }[];
   attendanceWindow?: { opensAt: string; locksAt: string; locked: boolean };
   cancellations?: { summary: { text: string } };
+  coverRequest?: { id: string; status: string; requestedBy: string } | null;
 }
 const name = (r: { firstName: string; lastName: string }) => `${r.firstName} ${r.lastName}`.trim();
 /** A moment in the studio's time zone, the way the app says times: "Mon 6am", "Tue 12:30pm". */
@@ -31,14 +33,14 @@ const at = (iso: string, timeZone: string) => {
 /** One class: when and where, who's booked, and check-in (attendance). */
 export function ClassPage() {
   const { id = "" } = useParams();
-  const { studio } = useSession();
+  const { studio, userId } = useSession();
   const [c, setC] = useState<ClassDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [toast, say] = useToast();
   const confirm = useConfirm();
   const dup = useConfirm();
-  const [editing, setEditing] = useState<"edit" | "cancel" | null>(null);
+  const [editing, setEditing] = useState<"edit" | "cancel" | "cover" | null>(null);
   // Booking for clients: which dialog is open, and for whom.
   const [act, setAct] = useState<{ kind: "add" } | { kind: "move" | "cancel" | "refund"; r: RosterRow } | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
@@ -60,6 +62,7 @@ export function ClassPage() {
   const ns = roster.filter((r) => r.attendance === "no_show").length;
   const shown = roster.filter((r) => !q.trim() || name(r).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b)));
   const cancelled = c.status === "cancelled";
+  const ownClass = studio?.role === "instructor" && !!userId && c.instructor?.id === userId;
   const ended = now >= Date.parse(c.endsAt);
   const canBook = canEdit && !cancelled;
   const doneAct = (msg: string) => { setAct(null); say(msg); void load(); };
@@ -93,10 +96,25 @@ export function ClassPage() {
         <div className="row actions" role="group" aria-label="Class actions">
           <button type="button" className="btn" onClick={() => setEditing("edit")}>Edit</button>
           <button type="button" className="btn" disabled={dup.busy} onClick={() => { const d = addDays(c.localDate, 7); void dup.run((ack) => api("POST", `/sessions/${c.id}/duplicate`, { dates: [d], acknowledge: ack }), () => say(`Copied to ${shortDay(d)} at ${clock(c.localTime)}.`)); }}>Duplicate to next week</button>
+          {!started && !c.coverRequest && <button type="button" className="btn" onClick={() => setEditing("cover")}>Arrange cover</button>}
           <button type="button" className="btn danger" onClick={() => setEditing("cancel")}>Cancel class</button>
         </div>
       )}
+      {ownClass && !cancelled && !started && !c.coverRequest && (
+        <div className="row actions" role="group" aria-label="Class actions">
+          <button type="button" className="btn" onClick={() => setEditing("cover")}>Ask for cover</button>
+        </div>
+      )}
+      {c.coverRequest && !cancelled && !started && (canEdit || ownClass) && (
+        <Notice kind="info" title="Cover requested">
+          {canEdit ? "Instructors have been asked. Approve whoever offers, or assign someone, on " : "Your admin is arranging who covers. You'll be told by email and push once it's sorted. See "}
+          <Link to="/cover">Cover requests</Link>.
+        </Notice>
+      )}
       {dup.node}
+      {editing === "cover" && (canEdit
+        ? <ArrangeCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />
+        : <AskForCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />)}
       {editing === "edit" && <ClassForm existing={c} onClose={() => setEditing(null)} onDone={(r) => { setEditing(null); say(r.message); void load(); }} />}
       {editing === "cancel" && <CancelClass c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
       {cancelled && c.cancelReason && <Notice kind="warn" title="Why it was cancelled">{c.cancelReason}</Notice>}

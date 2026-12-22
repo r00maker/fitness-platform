@@ -7,6 +7,7 @@ import { Schedule } from "./pages/Schedule";
 import { ClassPage } from "./pages/ClassPage";
 import { Clients } from "./pages/Clients";
 import { ClientPage } from "./pages/ClientPage";
+import { Cover } from "./pages/Cover";
 
 function Gate() {
   const { loading, signedIn, studio } = useSession();
@@ -21,6 +22,7 @@ function Gate() {
         <Route path="/" element={<Home />} />
         <Route path="/schedule" element={<Schedule />} />
         <Route path="/classes/:id" element={<ClassPage />} />
+        {(manager || studio.role === "instructor") && <Route path="/cover" element={<Cover />} />}
         {manager && <Route path="/clients" element={<Clients />} />}
         {manager && <Route path="/clients/:id" element={<ClientPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
