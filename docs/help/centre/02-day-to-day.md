@@ -207,6 +207,8 @@ On a covered class, picking someone else in Edit changes the cover, and picking 
 2. Either **Assign someone now** (one person for all of them, or someone different for any class) or **Ask instructors first** (choose who's asked; each class goes to them, minus anyone busy then).
 3. Save. If anyone's busy at one of the times, you're asked once, with each class named.
 
+Everyone involved gets one email and one push listing all their classes, not one per class: the instructor covering, the usual instructor, instructors asked, and clients booked into more than one of them.
+
 Instructors can do the same for their own classes with **Ask for cover on several classes**, with one reason for all.
 
 **Someone's back early:** under **Covered**, tick the classes and choose **End cover** to give them all back at once.

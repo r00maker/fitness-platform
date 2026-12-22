@@ -5,7 +5,8 @@
  *  - Owners and admins assign cover, ask instructors first, or end cover for many classes in one
  *    go; instructors ask for cover on several of their own classes. Each class goes through the
  *    same steps as doing it one at a time, all in one transaction: any warnings are gathered and
- *    asked once, and nothing is saved unless all of it is.
+ *    asked once, and nothing is saved unless all of it is. Each person gets one message per kind
+ *    (one email and push listing their classes), not one per class.
  */
 import { and, eq, inArray } from "drizzle-orm";
 import { can } from "@studio/shared";
@@ -16,6 +17,7 @@ import type { Flags } from "../../lib/flags.js";
 import type { AuthContext } from "../../plugins/auth.js";
 import { describeSession, findOverlaps, getSession, staffIds, userName, type SessionRow } from "../sessions/context.js";
 import { findSessions } from "../sessions/service.js";
+import { inOneMessage } from "../notifications/outbox.js";
 import { coverDirectly, coverOptions, createSubRequest, endCover } from "./service.js";
 
 const isManager = (a: AuthContext) => can(a.role, "manageCover");
@@ -78,14 +80,18 @@ export async function coverPlan(db: DbOrTx, auth: AuthContext, input: { instruct
 export async function assignMany(tx: DbOrTx, auth: AuthContext, assignments: { sessionId: string; instructorId: string }[], flags: Flags, now = new Date()) {
   if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers.");
   if (new Set(assignments.map((a) => a.sessionId)).size !== assignments.length) throw badRequest("duplicate", "Each class can only be given to one person.");
-  for (const a of assignments) await aboutClass(tx, auth.orgId, a.sessionId, () => coverDirectly(tx, auth, a.sessionId, a.instructorId, flags, now));
+  await inOneMessage(tx, async () => {
+    for (const a of assignments) await aboutClass(tx, auth.orgId, a.sessionId, () => coverDirectly(tx, auth, a.sessionId, a.instructorId, flags, now));
+  });
   return { covered: assignments.length };
 }
 
 /** Owners and admins: end cover on several classes, so the usual instructor teaches them again. */
 export async function endMany(tx: DbOrTx, auth: AuthContext, sessionIds: string[], flags: Flags, now = new Date()) {
   if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers.");
-  for (const id of new Set(sessionIds)) await aboutClass(tx, auth.orgId, id, () => endCover(tx, auth, id, flags, now));
+  await inOneMessage(tx, async () => {
+    for (const id of new Set(sessionIds)) await aboutClass(tx, auth.orgId, id, () => endCover(tx, auth, id, flags, now));
+  });
   return { ended: new Set(sessionIds).size };
 }
 
@@ -96,23 +102,25 @@ export async function endMany(tx: DbOrTx, auth: AuthContext, sessionIds: string[
  */
 export async function requestMany(tx: DbOrTx, auth: AuthContext, input: { sessionIds: string[]; reason?: string; invitedInstructorIds?: string[] }, now = new Date()) {
   const ids = [...new Set(input.sessionIds)];
-  const made = [];
-  for (const sessionId of ids) {
-    made.push(
-      await aboutClass(tx, auth.orgId, sessionId, async () => {
-        let invited: string[] | undefined;
-        if (input.invitedInstructorIds?.length) {
-          if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers. Just send the request and you'll be told once it's sorted.");
-          const s: SessionRow = await getSession(tx, auth.orgId, sessionId);
-          const others = input.invitedInstructorIds.filter((id) => id !== s.instructorId);
-          const free = [];
-          for (const id of others) if (!(await findOverlaps(tx, auth.orgId, { instructorId: id, startsAt: s.startsAt, endsAt: s.endsAt, excludeIds: [s.id] })).length) free.push(id);
-          invited = free.length ? free : others;
-          if (!invited.length) throw badRequest("no_one_to_ask", "Choose at least one instructor who doesn't teach this class.");
-        }
-        return createSubRequest(tx, auth, { sessionId, reason: input.reason, invitedInstructorIds: invited }, now);
-      }),
-    );
-  }
+  const made: unknown[] = [];
+  await inOneMessage(tx, async () => {
+    for (const sessionId of ids) {
+      made.push(
+        await aboutClass(tx, auth.orgId, sessionId, async () => {
+          let invited: string[] | undefined;
+          if (input.invitedInstructorIds?.length) {
+            if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers. Just send the request and you'll be told once it's sorted.");
+            const s: SessionRow = await getSession(tx, auth.orgId, sessionId);
+            const others = input.invitedInstructorIds.filter((id) => id !== s.instructorId);
+            const free = [];
+            for (const id of others) if (!(await findOverlaps(tx, auth.orgId, { instructorId: id, startsAt: s.startsAt, endsAt: s.endsAt, excludeIds: [s.id] })).length) free.push(id);
+            invited = free.length ? free : others;
+            if (!invited.length) throw badRequest("no_one_to_ask", "Choose at least one instructor who doesn't teach this class.");
+          }
+          return createSubRequest(tx, auth, { sessionId, reason: input.reason, invitedInstructorIds: invited }, now);
+        }),
+      );
+    }
+  });
   return { requested: made.length };
 }
