@@ -167,14 +167,19 @@ People already waiting keep the choice they made. Waitlists close when booking c
 id: cover
 title: Cover requests
 category: Day to day
-summary: Instructors ask for cover; owners and admins choose who's asked, approve or assign.
-keywords: cover, substitute, sub, replacement instructor, swap instructor, can't teach, sick, cover request
+summary: Instructors ask for cover; owners and admins assign someone straight away, or ask first and approve.
+keywords: cover, substitute, sub, replacement instructor, swap instructor, can't teach, sick, cover request, assign cover
 ---
 **Instructors:** open your class and choose **Ask for cover**, with a reason if you like. The request goes to the instructors who can teach that class, and the studio's admins are told. Your request shows under **Your requests** on the **Cover requests** page until it's sorted, and you can cancel it there.
 
 **When you're asked to cover:** it shows under **Asked of you** on **Cover requests**, with who asked and why. Choose **I can cover** or **I can't**. If the studio gives cover to the first to accept, the class is yours straight away; otherwise an admin confirms.
 
-**Owners and admins:** open a class and choose **Arrange cover** to pick who's asked (it starts with the instructors who teach that class, minus anyone busy then). **Cover requests** shows every class that needs cover, who was asked and what each said. From there you can:
+**Owners and admins:** open a class and choose **Arrange cover**. Either:
+
+- **Assign someone now:** pick who covers, and the class is theirs straight away. No request needed.
+- **Ask instructors first:** pick who's asked (it starts with the instructors who teach that class, minus anyone busy then), and approve whoever offers.
+
+If you assign someone who's already teaching at that time, you're asked first. **Cover requests** shows every class that needs cover, who was asked and what each said. From there (or from the class, with **Assign cover**) you can:
 
 - **approve** an instructor who offered;
 - **assign someone** directly, without waiting for replies;

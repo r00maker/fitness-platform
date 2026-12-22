@@ -6,7 +6,7 @@ import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
-import { ArrangeCover, AskForCover } from "../components/Cover";
+import { ArrangeCover, AskForCover, AssignCover } from "../components/Cover";
 import { AddClient, CancelBooking, MoveBooking, RefundBooking, canRefund, loadRules, type Booked, type Rules } from "../components/Bookings";
 
 type Attendance = "unmarked" | "present" | "no_show";
@@ -40,7 +40,7 @@ export function ClassPage() {
   const [toast, say] = useToast();
   const confirm = useConfirm();
   const dup = useConfirm();
-  const [editing, setEditing] = useState<"edit" | "cancel" | "cover" | null>(null);
+  const [editing, setEditing] = useState<"edit" | "cancel" | "cover" | "assign" | null>(null);
   // Booking for clients: which dialog is open, and for whom.
   const [act, setAct] = useState<{ kind: "add" } | { kind: "move" | "cancel" | "refund"; r: RosterRow } | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
@@ -107,14 +107,16 @@ export function ClassPage() {
       )}
       {c.coverRequest && !cancelled && !started && (canEdit || ownClass) && (
         <Notice kind="info" title="Cover requested">
-          {canEdit ? "Instructors have been asked. Approve whoever offers, or assign someone, on " : "Your admin is arranging who covers. You'll be told by email and push once it's sorted. See "}
-          <Link to="/cover">Cover requests</Link>.
+          {canEdit ? "Instructors have been asked. Approve whoever offers on " : "Your admin is arranging who covers. You'll be told by email and push once it's sorted. See "}
+          <Link to="/cover">Cover requests</Link>{canEdit ? ", or give the class to someone now." : "."}
+          {canEdit && <span className="row" style={{ marginTop: 6 }}><button type="button" className="btn sm" onClick={() => setEditing("assign")}>Assign cover</button></span>}
         </Notice>
       )}
       {dup.node}
       {editing === "cover" && (canEdit
         ? <ArrangeCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />
         : <AskForCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />)}
+      {editing === "assign" && <AssignCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
       {editing === "edit" && <ClassForm existing={c} onClose={() => setEditing(null)} onDone={(r) => { setEditing(null); say(r.message); void load(); }} />}
       {editing === "cancel" && <CancelClass c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
       {cancelled && c.cancelReason && <Notice kind="warn" title="Why it was cancelled">{c.cancelReason}</Notice>}

@@ -49,63 +49,90 @@ function OptionTags({ o }: { o: Option }) {
   return <>{o.onTeachingList && <span className="tag">Teaches this class</span>}{o.busy && <span className="tag warn">Busy then</span>}</>;
 }
 
-/** An owner or admin asking instructors to cover a class: who's asked starts from the class's teaching list, minus anyone busy. */
+function WhoPicker({ o, multi, picked, onToggle }: { o: Options; multi: boolean; picked: Set<string>; onToggle(id: string): void }) {
+  return (
+    <fieldset className="plainset picklist">
+      <legend className="sr">{multi ? "Who to ask" : "Who covers"}</legend>
+      {o.options.map((x) => (
+        <label key={x.id} className="pickrow who">
+          <input type={multi ? "checkbox" : "radio"} name={multi ? undefined : "coverWho"} checked={picked.has(x.id)} onChange={() => onToggle(x.id)} />
+          <Avatar name={x.name} size="xs" />
+          <span className="txt"><b>{x.name}</b></span>
+          <OptionTags o={x} />
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/**
+ * An owner or admin arranging cover from a class: assign someone now (the class is theirs straight
+ * away), or ask instructors first and approve whoever offers on Cover requests.
+ */
 export function ArrangeCover({ c, onClose, onDone }: { c: CoverClass; onClose(): void; onDone(msg: string): void }) {
   const [o, err] = useOptions(c.id);
-  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [mode, setMode] = useState<"assign" | "ask">("assign");
+  const [who, setWho] = useState<string | null>(null);
+  const [asked, setAsked] = useState<Set<string> | null>(null);
   const [note, setNote] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const confirm = useConfirm();
-  useEffect(() => { if (o && !picked) setPicked(new Set(o.suggested)); }, [o, picked]);
-  const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  useEffect(() => { if (o && !asked) setAsked(new Set(o.suggested)); }, [o, asked]);
+  const toggle = (id: string) => setAsked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const save = () => {
-    const ids = [...(picked ?? [])];
+    if (mode === "assign") {
+      const person = o?.options.find((x) => x.id === who);
+      if (!person) { setProblem("Choose who covers."); return; }
+      setProblem(null);
+      void confirm.run((ack) => api("POST", `/sessions/${c.id}/cover`, { instructorId: person.id, acknowledge: ack }), () => onDone(`${person.name} is covering. They, the usual instructor and booked clients have been told.`));
+      return;
+    }
+    const ids = [...(asked ?? [])];
     if (!ids.length) { setProblem("Choose at least one instructor to ask."); return; }
     setProblem(null);
     const names = o!.options.filter((x) => ids.includes(x.id)).map((x) => x.name.split(" ")[0]);
-    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "the instructors you chose");
     void confirm.run(() => api("POST", "/substitute-requests", { sessionId: c.id, invitedInstructorIds: ids, reason: note.trim() || undefined }), () => onDone(`Cover request sent to ${list} by email and push.`));
   };
   return (
     <Modal title="Arrange cover" onClose={onClose} onSubmit={save} footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy || !o?.options.length}>Send request</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy || !o?.options.length}>{mode === "assign" ? "Assign cover" : "Send request"}</button>
     </>}>
-      <span className="hint">{what(c)}. {o?.hasTeachingList ? "Ticked: the instructors who teach this class, minus anyone busy then." : "Ticked: everyone free then."}</span>
+      <span className="hint">{what(c)}</span>
+      <div className="seg" role="group" aria-label="How to arrange cover">
+        <button type="button" aria-pressed={mode === "assign"} onClick={() => { setMode("assign"); setProblem(null); }}>Assign someone now</button>
+        <button type="button" aria-pressed={mode === "ask"} onClick={() => { setMode("ask"); setProblem(null); }}>Ask instructors first</button>
+      </div>
+      <span className="hint">{mode === "assign"
+        ? "The class is theirs straight away. They, the usual instructor and booked clients are told."
+        : `They're asked by email and push, and you approve whoever offers on Cover requests. ${o?.hasTeachingList ? "Ticked: the instructors who teach this class, minus anyone busy then." : "Ticked: everyone free then."}`}</span>
       {err && <Notice kind="error">{err}</Notice>}
       {!o && !err && <span className="muted">Loading…</span>}
-      {o && !o.options.length && <Notice kind="info">There's no other instructor to ask. Add instructors under Team.</Notice>}
-      {o && picked && o.options.length > 0 && (
-        <fieldset className="plainset picklist">
-          <legend className="sr">Who to ask</legend>
-          {o.options.map((x) => (
-            <label key={x.id} className="pickrow who">
-              <input type="checkbox" checked={picked.has(x.id)} onChange={() => toggle(x.id)} />
-              <Avatar name={x.name} size="xs" />
-              <span className="txt"><b>{x.name}</b></span>
-              <OptionTags o={x} />
-            </label>
-          ))}
-        </fieldset>
+      {o && !o.options.length && <Notice kind="info">There's no other instructor. Add instructors under Team.</Notice>}
+      {o && o.options.length > 0 && (mode === "assign"
+        ? <WhoPicker key="assign" o={o} multi={false} picked={new Set(who ? [who] : [])} onToggle={setWho} />
+        : asked && <WhoPicker key="ask" o={o} multi picked={asked} onToggle={toggle} />)}
+      {mode === "ask" && (
+        <label className="fld"><span>Note for instructors <span className="hint">(optional)</span></span>
+          <textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Class is mostly beginners" />
+        </label>
       )}
-      <label className="fld"><span>Note for instructors <span className="hint">(optional)</span></span>
-        <textarea maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Class is mostly beginners" />
-      </label>
       {problem && <Notice kind="error">{problem}</Notice>}
       {confirm.node}
     </Modal>
   );
 }
 
-/** An owner or admin giving the class straight to someone, without waiting for replies. */
-export function AssignCover({ c, requestId, onClose, onDone }: { c: CoverClass; requestId: string; onClose(): void; onDone(msg: string): void }) {
+/** An owner or admin giving a class that already has a cover request straight to someone, without waiting for replies. */
+export function AssignCover({ c, onClose, onDone }: { c: CoverClass; onClose(): void; onDone(msg: string): void }) {
   const [o, err] = useOptions(c.id);
   const [pick, setPick] = useState("");
   const confirm = useConfirm();
   const save = () => {
     const who = o?.options.find((x) => x.id === pick);
     if (!who) return;
-    void confirm.run((ack) => api("POST", `/substitute-requests/${requestId}/assign`, { instructorId: pick, acknowledge: ack }), () => onDone(`${who.name} is covering. They, the instructor and booked clients have been told.`));
+    void confirm.run((ack) => api("POST", `/sessions/${c.id}/cover`, { instructorId: pick, acknowledge: ack }), () => onDone(`${who.name} is covering. They, the usual instructor and booked clients have been told.`));
   };
   return (
     <Modal title="Assign cover" onClose={onClose} onSubmit={save} footer={<>
@@ -115,19 +142,7 @@ export function AssignCover({ c, requestId, onClose, onDone }: { c: CoverClass; 
       <span className="hint">{what(c)}. The class is theirs straight away; anyone else who was asked is told it's sorted.</span>
       {err && <Notice kind="error">{err}</Notice>}
       {!o && !err && <span className="muted">Loading…</span>}
-      {o && (
-        <fieldset className="plainset picklist">
-          <legend className="sr">Who covers</legend>
-          {o.options.map((x) => (
-            <label key={x.id} className="pickrow who">
-              <input type="radio" name="assign" value={x.id} checked={pick === x.id} onChange={() => setPick(x.id)} />
-              <Avatar name={x.name} size="xs" />
-              <span className="txt"><b>{x.name}</b></span>
-              <OptionTags o={x} />
-            </label>
-          ))}
-        </fieldset>
-      )}
+      {o && <WhoPicker o={o} multi={false} picked={new Set(pick ? [pick] : [])} onToggle={setPick} />}
       {confirm.node}
     </Modal>
   );
