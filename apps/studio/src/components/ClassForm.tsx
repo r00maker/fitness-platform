@@ -99,7 +99,8 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
   const [count, setCount] = useState(8);
   const [until, setUntil] = useState("");
   const [scope, setScope] = useState<"this" | "following" | "all">("this");
-  const [asCover, setAsCover] = useState(false);
+  /** When the instructor changes: one-off cover for the usual instructor, or a new instructor. */
+  const [kind, setKind] = useState<"cover" | "new">("cover");
   const appt = existing?.isAppointment ?? false;
 
   const applyTemplate = (t: Template | undefined) => {
@@ -141,12 +142,12 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
   const repDays = days.length ? days : date ? [iso(date)] : [];
   const dates = useMemo(() => (repeating ? repeatDates(date, every, repDays, end, count, until) : []), [repeating, date, every, repDays.join(), end, count, until]); // eslint-disable-line react-hooks/exhaustive-deps
   const usual = existing?.coverForInstructorId ?? existing?.instructorId ?? null;
-  const canCover = !!existing && !!instr && instr !== usual;
-  // Cover for upcoming classes is arranged, changed and ended from the class page (Arrange, Change
-  // and End cover), so Edit only changes who usually teaches. For a class that's started, Edit can
-  // still mark who actually taught as cover, for pay.
-  const startedAlready = !!existing && Date.now() >= Date.parse(existing.startsAt);
-  const coveredNow = !!existing?.coverForInstructorId && !startedAlready;
+  // Changing the instructor of one class is cover for the usual instructor unless you say it's a new
+  // instructor. On a covered class, picking someone else changes the cover; picking the usual
+  // instructor ends it. The API keeps the cover record in step either way.
+  const changingTo = existing && instr && instr !== (existing.instructorId ?? "") ? instr : null;
+  const canCover = !!changingTo && !!usual && changingTo !== usual;
+  const asCover = canCover && kind === "cover";
   const nameOf = (id: string | null) => { const p = people.find((x) => x.id === id); return p ? `${p.firstName} ${p.lastName}`.trim() : "the usual instructor"; };
   const noun = appt ? "appointment" : "class";
   const lengths = [...new Set([...LENGTHS, len, ...(types?.find((t) => t.id === typeId)?.defaultDurationMinutes ? [types.find((t) => t.id === typeId)!.defaultDurationMinutes!] : [])])].sort((a, b) => a - b);
@@ -238,17 +239,14 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
           ) : (
             <div className="fld"><span>Ends</span><span className="ro">{clock(toHm(toMin(start) + len))} <span className="hint">· {lengthText(len)} from the template</span></span></div>
           )}
-          {coveredNow ? (
-            <div className="fld"><span>Instructor</span><span className="ro">{nameOf(instr)} <span className="hint">· covering for {nameOf(usual)}. Change or end cover on the class page.</span></span></div>
-          ) : (
-            <label className="fld">Instructor
-              <select aria-label="Instructor" value={instr} onChange={(e) => { setInstr(e.target.value); if (!e.target.value || e.target.value === usual) setAsCover(false); }}>
-                <option value="">TBC</option>
-                {people.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`.trim()}</option>)}
-              </select>
-              {existing && !startedAlready && instr !== (existing.instructorId ?? "") && <span className="hint">This changes who teaches it. For a one-off swap, use Arrange cover on the class page instead.</span>}
-            </label>
-          )}
+          <label className="fld">Instructor
+            <select aria-label="Instructor" value={instr} onChange={(e) => setInstr(e.target.value)}>
+              <option value="">TBC</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`.trim()}</option>)}
+            </select>
+            {existing?.coverForInstructorId && !changingTo && <span className="hint">{nameOf(instr)} is covering for {nameOf(usual)}. Choose {nameOf(usual)} to end cover, or someone else to change it.</span>}
+            {existing?.coverForInstructorId && changingTo && changingTo === usual && <span className="hint">Ends cover: {nameOf(usual)} teaches it again.</span>}
+          </label>
           <label className="fld">Room
             <select aria-label="Room" value={place} onChange={(e) => setPlace(e.target.value)}>
               {locs.map((l) => (
@@ -259,11 +257,12 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
               ))}
             </select>
           </label>
-          {existing && startedAlready && (
-            <label className="check full">
-              <input type="checkbox" checked={asCover} disabled={!canCover} onChange={(e) => { setAsCover(e.target.checked); if (e.target.checked) setScope("this"); }} />
-              {usual ? `Covering this class (substitute for ${(() => { const p = people.find((x) => x.id === usual); return p ? `${p.firstName} ${p.lastName}`.trim() : "the usual instructor"; })()})` : "Covering this class (substitute)"}
-            </label>
+          {canCover && (
+            <fieldset className="plainset full coverkind">
+              <legend>Is {nameOf(changingTo)} covering?</legend>
+              <label className="check"><input type="radio" name="coverKind" checked={kind === "cover"} onChange={() => { setKind("cover"); setScope("this"); }} /> <span><b>Cover for {nameOf(usual)}</b> <span className="hint">Just this class. It shows as cover and is listed under Covered.</span></span></label>
+              <label className="check"><input type="radio" name="coverKind" checked={kind === "new"} onChange={() => setKind("new")} /> <span><b>New instructor</b> <span className="hint">{nameOf(changingTo)} teaches it instead, not as cover.{existing?.seriesId ? " You can apply it to later classes too." : ""}</span></span></label>
+            </fieldset>
           )}
           <label className="fld">{appt ? "Spots" : "Spots available"}
             <input aria-label={appt ? "Spots" : "Spots available"} type="number" inputMode="numeric" min={1} max={1000} value={cap} onChange={(e) => setCap(e.target.value)} />
@@ -315,7 +314,7 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
           )}
           {existing?.seriesId && (
             <label className="fld full">Apply changes to
-              <select aria-label="Apply changes to" value={scope} disabled={asCover} onChange={(e) => setScope(e.target.value as typeof scope)}>
+              <select aria-label="Apply changes to" value={scope} onChange={(e) => { setScope(e.target.value as typeof scope); if (e.target.value !== "this") setKind("new"); }}>
                 <option value="this">This class only</option>
                 <option value="following">This and later classes in the series</option>
                 <option value="all">Every upcoming class in the series</option>

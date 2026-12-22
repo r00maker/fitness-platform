@@ -6,6 +6,7 @@ import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { TimeGrid, flagText } from "./TimeGrid";
 import { ClassForm } from "../components/ClassForm";
+import { CoverMany } from "../components/CoverMany";
 
 export interface CalSession {
   id: string; startsAt: string; endsAt: string; localDate: string; localStartTime: string; localEndTime: string;
@@ -36,7 +37,8 @@ function useNowMin(tz: string | null) {
 const firstName = (n: string) => n.split(" ")[0]!;
 
 export function Schedule() {
-  const { studio } = useSession();
+  const { studio, userId } = useSession();
+  const role = studio?.role;
   const staffView = studio?.role !== "instructor";
   const [params, setParams] = useSearchParams();
   const [tz, setTz] = useState<string | null>(null);
@@ -48,6 +50,7 @@ export function Schedule() {
   const phone = usePhone();
   const canEdit = studio?.role === "owner" || studio?.role === "admin";
   const [adding, setAdding] = useState<{ date: string; startTime?: string } | null>(null);
+  const [coverMany, setCoverMany] = useState(false);
   const [reload, setReload] = useState(0);
   const [toast, say] = useToast();
   const nowMin = useNowMin(tz);
@@ -90,7 +93,13 @@ export function Schedule() {
 
   return (
     <>
-      <div className="pagehead"><h1>{staffView ? "Schedule" : "My schedule"}</h1>{canEdit && <button type="button" className="btn primary" onClick={() => setAdding({ date })}>+ New class</button>}</div>
+      <div className="pagehead"><h1>{staffView ? "Schedule" : "My schedule"}</h1>
+        <div className="row">
+          {(canEdit || role === "instructor") && <button type="button" className="btn" onClick={() => setCoverMany(true)}>{canEdit ? "Cover several classes" : "Ask for cover on several classes"}</button>}
+          {canEdit && <button type="button" className="btn primary" onClick={() => setAdding({ date })}>+ New class</button>}
+        </div>
+      </div>
+      {coverMany && <CoverMany self={canEdit || !userId ? undefined : { userId }} onClose={() => setCoverMany(false)} onDone={(m) => { setCoverMany(false); say(m); setReload((n) => n + 1); }} />}
       {adding && <ClassForm preset={adding} onClose={() => setAdding(null)} onDone={(r) => { setAdding(null); say(r.message); setReload((n) => n + 1); if (r.date !== date) set({ date: r.date }); }} />}
       {toast}
       <div className="toolbar">

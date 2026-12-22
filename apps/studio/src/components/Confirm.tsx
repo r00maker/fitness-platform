@@ -6,7 +6,7 @@ import { ApiError, type Flag } from "../lib/api";
  * `run` tries an action; if the API asks, the question shows with Yes and No, and Yes sends the
  * same action again with those questions acknowledged.
  */
-export function useConfirm() {
+export function useConfirm(opts: { where?: (sessionId: string) => string | undefined } = {}) {
   const [ask, setAsk] = useState<{ flags: Flag[]; retry: (ack: string[]) => Promise<void> } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -35,7 +35,7 @@ export function useConfirm() {
   const node = ask ? (
     <div className="notice warn" role="alertdialog" aria-labelledby="cfT" aria-describedby="cfD">
       <b id="cfT">{ask.flags[0]?.title ?? "Please check"}</b>
-      <span id="cfD">{[...new Set(ask.flags.map((f) => f.message))].map((m) => <span key={m} style={{ display: "block" }}>{m}</span>)}</span>
+      <span id="cfD">{[...new Set(ask.flags.map((f) => { const w = f.sessionId ? opts.where?.(f.sessionId) : undefined; return w ? `${w}: ${f.message}` : f.message; }))].map((m) => <span key={m} style={{ display: "block" }}>{m}</span>)}</span>
       <span className="row" style={{ marginTop: 6 }}>
         <button type="button" className="btn primary" disabled={busy} onClick={() => void ask.retry(ask.flags.map((f) => f.code))}>Yes, go ahead</button>
         <button type="button" className="btn" disabled={busy} onClick={() => setAsk(null)}>No</button>

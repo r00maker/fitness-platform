@@ -216,3 +216,96 @@ describe("changing and ending cover", () => {
     expect(await coveredList(s)).toEqual([]);
   });
 });
+
+describe("cover for several classes", () => {
+  const block = async () => {
+    const s = await studio({ substituteApproval: "manual" });
+    const cara = await person(s.orgId, "instructor", "Cara");
+    const mk = async (day: number, time = "07:00", instructorId = s.ana.id) =>
+      (await s.owner.call("POST", "/sessions", { classTypeId: s.classTypeId, locationId: s.locationId, instructorId, capacity: 10, durationMinutes: 50, date: dayOffset(day), startTime: time, acknowledge: ["room_double_booked", "possible_duplicate"] })).body.id as string;
+    const ids = [await mk(2), await mk(3), await mk(4), await mk(5)];
+    const later = await mk(12);
+    return { s, cara, ids, later, mk };
+  };
+  const plan = (s: Awaited<ReturnType<typeof studio>>, who: { call: typeof s.owner.call }, instructorId: string, from = dayOffset(1), to = dayOffset(6)) =>
+    who.call("GET", `/cover/plan?instructorId=${instructorId}&from=${from}&to=${to}`);
+  const statuses = async (ids: string[]) =>
+    (await pool.query("select session_id, status, filled_by, invited_instructor_ids from substitute_requests where session_id = any($1)", [ids])).rows;
+
+  it("lists someone's classes in a date range, with their cover state and who could cover", async () => {
+    const { s, cara, ids, later } = await block();
+    await s.owner.call("POST", `/sessions/${ids[0]}/cover`, { instructorId: s.ben.id });
+    await s.ana.call("POST", "/substitute-requests", { sessionId: ids[1] });
+    const r = await plan(s, s.owner, s.ana.id);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.instructorName).toMatch(/^Ana /);
+    expect(r.body.classes.map((c: { id: string }) => c.id)).toEqual(ids); // not the one outside the range
+    expect(r.body.classes.map((c: { id: string }) => c.id)).not.toContain(later);
+    expect(r.body.classes.map((c: { state: string }) => c.state)).toEqual(["covered", "requested", "needs_cover", "needs_cover"]);
+    expect(r.body.classes[0].coveredByName).toMatch(/^Ben /);
+    expect(r.body.classes[2].options.map((o: { id: string }) => o.id).sort()).toEqual([s.ben.id, cara.id].sort());
+    // Instructors see their own (without the options), not anyone else's.
+    const own = await plan(s, s.ana, s.ana.id);
+    expect(own.status).toBe(200);
+    expect(own.body.classes[2].options).toBeUndefined();
+    expect((await plan(s, s.ana, s.ben.id)).status).toBe(403);
+    expect((await plan(s, s.owner, s.ana.id, dayOffset(6), dayOffset(1))).status).toBe(400);
+  });
+
+  it("assigns cover for a block in one go, asking once about any clash, and all or nothing", async () => {
+    const { s, cara, ids, mk } = await block();
+    // Ben already teaches at the same time as the third class.
+    await mk(4, "07:00", s.ben.id);
+    const assignments = [{ sessionId: ids[0], instructorId: s.ben.id }, { sessionId: ids[1], instructorId: s.ben.id }, { sessionId: ids[2], instructorId: s.ben.id }, { sessionId: ids[3], instructorId: cara.id }];
+    const asked = await s.owner.call("POST", "/cover/assign", { assignments });
+    expect(asked.status).toBe(409);
+    expect(asked.body.error.flags).toMatchObject([{ code: "instructor_double_booked", sessionId: ids[2] }]);
+    expect(await statuses(ids)).toEqual([]); // nothing saved
+    const done = await s.owner.call("POST", "/cover/assign", { assignments, acknowledge: ["instructor_double_booked"] });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body).toMatchObject({ covered: 4 });
+    const covered = (await s.owner.call("GET", "/substitute-requests?status=filled&upcoming=true")).body;
+    expect(covered.map((r: { sessionId: string; filledBy: string }) => [r.sessionId, r.filledBy])).toEqual([[ids[0], s.ben.id], [ids[1], s.ben.id], [ids[2], s.ben.id], [ids[3], cara.id]]);
+    expect((await plan(s, s.owner, s.ana.id)).body.classes.every((c: { state: string }) => c.state === "covered")).toBe(true);
+    // Instructors can't.
+    expect((await s.ana.call("POST", "/cover/assign", { assignments: [{ sessionId: ids[0], instructorId: cara.id }] })).status).toBe(403);
+  });
+
+  it("says which class a problem is about", async () => {
+    const { s, ids } = await block();
+    const r = await s.owner.call("POST", "/cover/assign", { assignments: [{ sessionId: ids[0], instructorId: s.ben.id }, { sessionId: ids[1], instructorId: s.ana.id }] });
+    expect(r.status).toBe(400);
+    expect(r.body.error.message).toMatch(/^Reformer Pilates, \w{3} \d+ \w{3} at 07:00: They're already teaching this class\./);
+    expect(await statuses(ids)).toEqual([]);
+  });
+
+  it("ends cover on several classes at once", async () => {
+    const { s, ids } = await block();
+    await s.owner.call("POST", "/cover/assign", { assignments: ids.map((sessionId) => ({ sessionId, instructorId: s.ben.id })) });
+    const r = await s.owner.call("POST", "/cover/end", { sessionIds: ids.slice(0, 3) });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ ended: 3 });
+    expect((await plan(s, s.owner, s.ana.id)).body.classes.map((c: { state: string }) => c.state)).toEqual(["needs_cover", "needs_cover", "needs_cover", "covered"]);
+    expect((await s.ana.call("POST", "/cover/end", { sessionIds: [ids[3]] })).status).toBe(403);
+  });
+
+  it("asks for cover on several classes: an instructor's own, or an admin's chosen instructors, minus anyone busy", async () => {
+    const { s, cara, ids, mk } = await block();
+    expect((await s.ben.call("POST", "/substitute-requests/bulk", { sessionIds: ids })).status).toBe(403);
+    const mine = await s.ana.call("POST", "/substitute-requests/bulk", { sessionIds: ids.slice(0, 2), reason: "Away for a few days" });
+    expect(mine.status, JSON.stringify(mine.body)).toBe(200);
+    expect(mine.body).toEqual({ requested: 2 });
+    const open = (await s.owner.call("GET", "/substitute-requests")).body;
+    expect(open.map((r: { sessionId: string; reason: string }) => [r.sessionId, r.reason])).toEqual([[ids[0], "Away for a few days"], [ids[1], "Away for a few days"]]);
+    // Instructors can't choose who's asked.
+    expect((await s.ana.call("POST", "/substitute-requests/bulk", { sessionIds: [ids[2]], invitedInstructorIds: [s.ben.id] })).status).toBe(403);
+
+    await mk(5, "07:00", s.ben.id); // Ben is busy at the time of the fourth class
+    const asked = await s.owner.call("POST", "/substitute-requests/bulk", { sessionIds: ids.slice(2), invitedInstructorIds: [s.ben.id, cara.id] });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(200);
+    const rows = await statuses(ids.slice(2));
+    const invited = new Map(rows.map((r) => [r.session_id, (r.invited_instructor_ids as string[]).sort()]));
+    expect(invited.get(ids[2])).toEqual([s.ben.id, cara.id].sort());
+    expect(invited.get(ids[3])).toEqual([cara.id]);
+  });
+});
