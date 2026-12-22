@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { describePackage } from "@studio/shared";
-import { api, fileUrl, upload, type ApiError } from "../lib/api";
+import { api, fileUrl, upload, type ApiError, type Flag } from "../lib/api";
 import { plural } from "../lib/format";
 import { Notice } from "./ui";
 import { useConfirm } from "./Confirm";
@@ -12,9 +12,11 @@ import { Modal } from "./Modal";
  * and when the countdown starts; and, under More options, sharing, a weekly limit and which
  * classes it covers. "What clients see" reads exactly as the buying page will.
  *
- * Once sold, a package type's billing, kind, countdown start and sharing mode are fixed (copy it
- * to set up a different one). Other changes can apply to new sales, packages clients already
- * have, or both; the API asks first if clients' packages would change.
+ * Anything can change. Once sold, a change can apply to new sales, packages clients already have,
+ * or both, and the API judges what it would do: fine, ask first (saying who's affected) or refused
+ * (with why). Those warnings show here as options are chosen (POST /package-plans/:id/check), before
+ * Save. Where a change would make one package type run two ways, "Make a new package type" sets one
+ * up from these settings instead, and can stop selling the original.
  */
 export interface Plan {
   id: string; name: string; description: string | null; photoFileId: string | null; photoUrl: string | null; categoryId: string | null;
@@ -30,8 +32,8 @@ interface ClassType { id: string; name: string; color: string; kind: string }
 type Draft = Omit<Plan, "id" | "price" | "photoUrl" | "archivedAt" | "terms" | "usage"> & { expires: boolean };
 const UNITS = ["days", "weeks", "months"] as const;
 const SHARE_SIZES = [1, 2, 3, 4, 5, 6, 8, 10];
-/** Everything that can change after it's sold (schemas.updatePackagePlan). */
-const CHANGEABLE = ["name", "description", "photoFileId", "categoryId", "priceCents", "onSale", "credits", "validityValue", "validityUnit", "activateWithinDays", "maxUsers", "weeklyLimit", "classTypeIds", "rolloverCap", "commitmentCycles", "earlyCancelFeeMode", "earlyCancelFeeCents"] as const;
+/** Everything that can change (schemas.updatePackagePlan). */
+const CHANGEABLE = ["name", "description", "photoFileId", "categoryId", "priceCents", "onSale", "billing", "kind", "startsOn", "sharingMode", "credits", "validityValue", "validityUnit", "activateWithinDays", "maxUsers", "weeklyLimit", "classTypeIds", "rolloverCap", "commitmentCycles", "earlyCancelFeeMode", "earlyCancelFeeCents"] as const;
 
 const blank: Draft = {
   name: "", description: "", photoFileId: null, categoryId: null, billing: "one_time", kind: "credits", credits: 10, priceCents: 0,
@@ -76,8 +78,14 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const confirm = useConfirm();
+  /** Editing turned into setting up a new package type from these settings. */
+  const [asNew, setAsNew] = useState(false);
+  const [stopOld, setStopOld] = useState(true);
+  const [check, setCheck] = useState<{ flags: Flag[]; blocked: string | null } | null>(null);
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
+  const editing = existing && !asNew ? existing : undefined;
   const sold = existing?.usage?.clientsUsing ?? 0;
+  const everSold = (existing?.usage?.timesSold ?? 0) > 0;
   const rec = d.billing === "recurring";
   const expires = d.kind === "unlimited" || rec || d.expires;
 
@@ -90,6 +98,27 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
   }, [d.photoFileId]);
 
   const out = clean(d);
+  /** What's changed, as the API takes it. */
+  const changes = useMemo(() => {
+    if (!editing) return {};
+    const before = clean(fromPlan(editing)) as Record<string, unknown>;
+    const ch: Record<string, unknown> = {};
+    for (const k of CHANGEABLE) if (JSON.stringify((out as Record<string, unknown>)[k]) !== JSON.stringify(before[k])) ch[k] = (out as Record<string, unknown>)[k];
+    // The number and unit go together.
+    if ("validityValue" in ch || "validityUnit" in ch) { ch.validityValue = out.validityValue; ch.validityUnit = out.validityUnit; }
+    return ch;
+  }, [JSON.stringify(out), editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeKey = JSON.stringify(changes);
+  // What the change would do, shown before Save.
+  useEffect(() => {
+    if (!editing || changeKey === "{}") { setCheck(null); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      api<{ flags: Flag[]; blocked: string | null }>("POST", `/package-plans/${editing.id}/check`, { changes: JSON.parse(changeKey), applyTo, notifyClients: tell })
+        .then((r) => live && setCheck(r), (e: ApiError) => live && setCheck({ flags: [], blocked: e.message }));
+    }, 300);
+    return () => { live = false; clearTimeout(t); };
+  }, [changeKey, applyTo, tell, editing]);
   const terms = useMemo(() => describePackage(out, out.classTypeIds.map((id) => types.find((t) => t.id === id)?.name ?? "").filter(Boolean), (c) => `${currency} ${(c / 100).toFixed(2)}`), [JSON.stringify(out), types, currency]); // eslint-disable-line react-hooks/exhaustive-deps
   const per = rec && d.validityValue && d.validityUnit ? (d.validityValue === 1 ? `a ${d.validityUnit.replace(/s$/, "")}` : `every ${d.validityValue} ${d.validityUnit}`) : "";
 
@@ -106,33 +135,38 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
     if (d.kind === "credits" && !(out.credits && out.credits >= 1)) { setProblem("How many classes does it include?"); return; }
     if (expires && !(out.validityValue && out.validityValue >= 1)) { setProblem(rec ? "How often does it renew? e.g. every 1 month." : "How long is it valid for?"); return; }
     setProblem(null);
-    if (!existing) {
-      void confirm.run(() => api("POST", "/package-plans", out), () => onDone(`${out.name} is ${out.onSale ? "ready to sell" : "set up (not on sale yet)"}.`));
+    if (!editing) {
+      const from = existing;
+      void confirm.run(async () => {
+        await api("POST", "/package-plans", out);
+        // Set up as a new package type instead of changing the original: stop selling the original if asked.
+        if (from && stopOld && from.onSale) await api("PATCH", `/package-plans/${from.id}`, { changes: { onSale: false }, applyTo: "new" });
+      }, () => onDone(from ? `${out.name} is ${out.onSale ? "ready to sell" : "set up"}.${stopOld && from.onSale ? ` ${from.name} is no longer on sale; clients who have it keep using it.` : ""}` : `${out.name} is ${out.onSale ? "ready to sell" : "set up (not on sale yet)"}.`));
       return;
     }
-    const before = clean(fromPlan(existing)) as Record<string, unknown>;
-    const changes: Record<string, unknown> = {};
-    for (const k of CHANGEABLE) if (JSON.stringify((out as Record<string, unknown>)[k]) !== JSON.stringify(before[k])) changes[k] = (out as Record<string, unknown>)[k];
-    // The number and unit go together.
-    if ("validityValue" in changes || "validityUnit" in changes) { changes.validityValue = out.validityValue; changes.validityUnit = out.validityUnit; }
-    if (!Object.keys(changes).length) { onClose(); return; }
+    if (check?.blocked) { setProblem(check.blocked); return; }
+    if (changeKey === "{}") { onClose(); return; }
     void confirm.run(
-      (ack) => api<{ packagesChanged?: number }>("PATCH", `/package-plans/${existing.id}`, { changes, applyTo, notifyClients: tell, acknowledge: ack }),
-      () => onDone(applyTo === "new" ? "Saved for new sales. Packages clients already have are unchanged." : "Saved. Clients' packages have been updated."),
+      (ack) => api<{ packagesChanged?: number }>("PATCH", `/package-plans/${editing.id}`, { changes, applyTo, notifyClients: tell, acknowledge: ack }),
+      () => onDone(!everSold ? "Saved." : applyTo === "new" ? "Saved for new sales. Packages clients already have are unchanged." : "Saved. Clients' packages have been updated."),
     );
   };
+  const makeNew = () => {
+    setAsNew(true);
+    if (existing && d.name.trim() === existing.name) set({ name: `${existing.name} (new)` });
+  };
 
-  const radio = <K extends keyof Draft>(name: K, value: Draft[K], title: string, sub: string, locked = false) => (
+  const radio = <K extends keyof Draft>(name: K, value: Draft[K], title: string, sub: string) => (
     <label className={`opt${d[name] === value ? " on" : ""}`}>
-      <input type="radio" name={String(name)} checked={d[name] === value} disabled={locked} onChange={() => set({ [name]: value } as Partial<Draft>)} />
+      <input type="radio" name={String(name)} checked={d[name] === value} onChange={() => set({ [name]: value } as Partial<Draft>)} />
       <span><b>{title}</b><span className="hint">{sub}</span></span>
     </label>
   );
 
   return (
-    <Modal title={existing ? `Edit ${existing.name}` : copyOf ? `Copy ${copyOf.name}` : "New package type"} wide onClose={onClose} onSubmit={save} footer={<>
+    <Modal title={editing ? `Edit ${editing.name}` : asNew && existing ? `New package type from ${existing.name}` : copyOf ? `Copy ${copyOf.name}` : "New package type"} wide onClose={onClose} onSubmit={save} footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy || uploading}>{existing ? "Save changes" : "Create package type"}</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy || uploading || !!(editing && check?.blocked)}>{editing ? "Save changes" : "Create package type"}</button>
     </>}>
       <div className="formgrid">
         <label className="fld full">Package name
@@ -162,17 +196,16 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
 
       <fieldset className="plainset"><legend>How it's paid</legend>
         <div className="optgrid">
-          {radio("billing", "one_time", "One-time", "Bought once, used until it runs out or expires", !!existing)}
-          {radio("billing", "recurring", "Recurring", "A membership that renews until it's stopped", !!existing)}
+          {radio("billing", "one_time", "One-time", "Bought once, used until it runs out or expires")}
+          {radio("billing", "recurring", "Recurring", "A membership that renews until it's stopped")}
         </div>
       </fieldset>
       <fieldset className="plainset"><legend>Type</legend>
         <div className="optgrid">
-          {radio("kind", "credits", "Class pack", rec ? "A set number of classes each period" : "A set number of classes", !!existing)}
-          {radio("kind", "unlimited", "Unlimited", "As many as they like while it's valid", !!existing)}
+          {radio("kind", "credits", "Class pack", rec ? "A set number of classes each period" : "A set number of classes")}
+          {radio("kind", "unlimited", "Unlimited", "As many as they like while it's valid")}
         </div>
       </fieldset>
-      {existing && <span className="hint">Fixed once set up: one-time or recurring, class pack or unlimited, when the countdown starts and how sharing works. Copy it to set up a different one.</span>}
 
       <div className="formgrid">
         {d.kind === "credits" && (
@@ -215,8 +248,8 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
       {!rec && expires && (
         <fieldset className="plainset"><legend>Countdown starts</legend>
           <div className="optgrid">
-            {radio("startsOn", "purchase", "When it's bought", "Simple, and suits memberships", !!existing)}
-            {radio("startsOn", "first_booking", "At the first booking", "Nothing wasted if they buy ahead", !!existing)}
+            {radio("startsOn", "purchase", "When it's bought", "Simple, and suits memberships")}
+            {radio("startsOn", "first_booking", "At the first booking", "Nothing wasted if they buy ahead")}
           </div>
           {d.startsOn === "first_booking" && (
             <span className="row">
@@ -243,8 +276,8 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
         {d.maxUsers > 1 && d.kind === "credits" && (
           <fieldset className="plainset"><legend>How classes are shared</legend>
             <div className="optgrid">
-              {radio("sharingMode", "pool", "One shared pool", "Anyone can use any of the classes", !!existing)}
-              {!rec && radio("sharingMode", "allocated", "Each gets their own share", "The buyer splits the classes", !!existing)}
+              {radio("sharingMode", "pool", "One shared pool", "Anyone can use any of the classes")}
+              {!rec && radio("sharingMode", "allocated", "Each gets their own share", "The buyer splits the classes")}
             </div>
           </fieldset>
         )}
@@ -268,16 +301,35 @@ export function PackageForm({ existing, copyOf, categories, currency, onClose, o
         <ul className="terms">{terms.map((t) => <li key={t}>{t}</li>)}</ul>
       </div>
 
-      {existing && (
+      {editing && !everSold && <span className="hint">{editing.name} hasn't been sold yet, so anything can change.</span>}
+      {editing && everSold && (
         <fieldset className="plainset"><legend>Apply changes to</legend>
           <div className="optgrid three">
             {([["new", "New sales only", "Packages bought from now on"], ["existing", "Existing packages only", `The ${plural(sold, "package", "packages")} clients have now`], ["both", "Both", "New sales and existing packages"]] as const).map(([v, t, s]) => (
               <label key={v} className={`opt${applyTo === v ? " on" : ""}`}><input type="radio" name="applyTo" checked={applyTo === v} onChange={() => setApplyTo(v)} /><span><b>{t}</b><span className="hint">{s}</span></span></label>
             ))}
           </div>
-          <span className="hint">{applyTo === "new" ? "Clients who already have it keep their current rules." : "Price only ever affects new sales. You're asked first if clients' packages would change."}</span>
+          <span className="hint">{applyTo === "new" ? "Clients who already have it keep it as it is." : "Price, minimum term and early cancellation fee only ever affect new sales."}</span>
           {applyTo !== "new" && <label className="check"><input type="checkbox" checked={tell} onChange={(e) => setTell(e.target.checked)} /> Tell clients what changed (email and push)</label>}
         </fieldset>
+      )}
+      {editing && check && (check.blocked || check.flags.length > 0) && (
+        <div className="checks" aria-label="What this change would do" aria-live="polite">
+          {check.blocked && <Notice kind="error" title="This change can't be made">{check.blocked}</Notice>}
+          {!check.blocked && check.flags.map((f) => (
+            <Notice key={`${f.code}${f.message}`} kind={f.severity === "confirm" ? "warn" : "info"} title={f.title}>
+              {f.message}
+              {f.code === "plan_runs_two_ways" && <span className="row" style={{ marginTop: 6 }}><button type="button" className="btn sm" onClick={makeNew}>Make a new package type</button></span>}
+            </Notice>
+          ))}
+          {!check.blocked && check.flags.some((f) => f.severity === "confirm") && <span className="hint">You'll be asked to confirm when you save.</span>}
+        </div>
+      )}
+      {asNew && existing && (
+        <Notice kind="info" title={`A new package type, from ${existing.name}`}>
+          These settings are saved as a new package type; {existing.name} stays as it is.
+          {existing.onSale && <label className="check" style={{ marginTop: 6 }}><input type="checkbox" checked={stopOld} onChange={(e) => setStopOld(e.target.checked)} /> Stop selling {existing.name} (clients who have it keep using it)</label>}
+        </Notice>
       )}
       {problem && <Notice kind="error">{problem}</Notice>}
       {confirm.node}

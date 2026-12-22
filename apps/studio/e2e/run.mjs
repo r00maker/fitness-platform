@@ -470,12 +470,43 @@ try {
       ok(`${label}: package type created and on sale`, /ready to sell/.test(await p.locator(".toast").innerText().catch(() => "")) && /On sale/.test(await introCard.innerText().catch(() => "")) && /45\.00/.test(await introCard.innerText().catch(() => "")));
       await introCard.getByRole("button", { name: "Edit" }).click();
       await dialog.getByLabel("Price").fill("50");
-      ok(`${label}: Edit keeps what can't change once sold`, await dialog.getByRole("radio", { name: /Recurring/ }).isDisabled());
+      ok(`${label}: a package type not sold yet can change anything, with no choice of what it applies to`, /hasn't been sold yet, so anything can change/.test(await dialog.innerText()) && (await dialog.getByRole("radio", { name: /New sales only/ }).count()) === 0 && !(await dialog.getByRole("radio", { name: /Recurring/ }).isDisabled()));
       await dialog.getByRole("button", { name: "Save changes" }).click();
       await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
       await introCard.getByText(/50\.00/).waitFor({ timeout: 5000 }).catch(() => {});
-      ok(`${label}: price changed for new sales`, /50\.00/.test(await introCard.innerText().catch(() => "")) && /Saved for new sales/.test(await p.locator(".toast").innerText().catch(() => "")));
+      ok(`${label}: price changed`, /50\.00/.test(await introCard.innerText().catch(() => "")) && /^Saved\./.test(await p.locator(".toast").innerText().catch(() => "")));
+
+      // A package type clients have: each change is judged as it's chosen, before Save.
+      const checks = dialog.getByLabel("What this change would do");
+      await packCard.getByRole("button", { name: "Edit" }).click();
+      await dialog.getByRole("radio", { name: /Recurring/ }).check();
+      await dialog.getByRole("radio", { name: /^Both/ }).check();
+      await checks.getByText("This change can't be made").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: one-time to recurring for packs clients have is refused, with why, and Save is off`, /paid once and didn't agree to be charged again/.test(await checks.innerText().catch(() => "")) && await dialog.getByRole("button", { name: "Save changes" }).isDisabled());
+      await dialog.getByRole("radio", { name: /New sales only/ }).check();
+      await checks.getByText("One package type, two ways").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: for new sales only, it says the package type would run two ways`, /new sales would be a membership that renews/.test(await checks.innerText().catch(() => "")) && (await checks.getByRole("button", { name: "Make a new package type" }).count()) === 1);
+      if (label === "desk") await shot("package-rules");
+      await checks.getByRole("button", { name: "Make a new package type" }).click();
+      const member = `5-class membership ${label}`;
+      ok(`${label}: Make a new package type keeps the settings as a new one`, /New package type from 5-class pack/.test(await dialog.getByRole("heading").first().innerText()) && (await dialog.getByLabel("Package name").inputValue()) === "5-class pack (new)" && await dialog.getByRole("checkbox", { name: /Stop selling 5-class pack/ }).isChecked());
+      await dialog.getByLabel("Package name").fill(member);
+      await dialog.getByRole("checkbox", { name: /Stop selling 5-class pack/ }).uncheck(); // the other checks still sell it
+      await dialog.getByRole("button", { name: "Create package type" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const memberCard = p.getByRole("article", { name: member, exact: true });
+      await memberCard.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: the new package type is set up; the original is unchanged`, /Recurring/.test(await memberCard.innerText().catch(() => "")) && /On sale/.test(await packCard.innerText()) && !/Recurring/.test(await packCard.innerText()));
+      // Making it shareable for packs clients have takes nothing away, so nothing needs confirming.
+      await packCard.getByRole("button", { name: "Edit" }).click();
+      await dialog.getByText("More options: sharing, weekly limit, which classes").click();
+      await dialog.getByLabel("Can be shared by").selectOption("2");
+      await dialog.getByRole("radio", { name: /^Both/ }).check();
+      await checks.locator(".notice").first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: making it shareable for packs clients have just tells them`, /can be shared by up to 2/.test(await checks.innerText().catch(() => "")) && !/confirm when you save/.test(await checks.innerText().catch(() => "")) && !(await dialog.getByRole("button", { name: "Save changes" }).isDisabled()));
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       await introCard.getByRole("button", { name: "Copy" }).click();
       ok(`${label}: Copy starts from its settings`, (await dialog.getByLabel("Package name").inputValue()) === `${intro} (copy)` && (await dialog.getByLabel("Number of classes", { exact: true }).inputValue()) === "3");
       await dialog.getByRole("button", { name: "Create package type" }).click();

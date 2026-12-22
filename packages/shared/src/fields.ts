@@ -261,6 +261,15 @@ export const FLAG_TITLES: Record<FlagCode, string> = {
   packages_would_expire: "Some packages would expire",
   cover_replaced: "This ends the cover",
   cover_request_closed: "Cover was being arranged",
+  plan_runs_two_ways: "One package type, two ways",
+  packs_become_unlimited: "Packs become unlimited",
+  sharing_removed: "People sharing lose access",
+  sharers_over_limit: "More people sharing than the new limit",
+  shares_merged: "Separate shares become one pool",
+  countdowns_start: "Countdowns start today",
+  countdown_unchanged: "Packages already sold keep their dates",
+  memberships_stop: "Memberships stop renewing",
+  bookings_break_rules: "Booked classes break the new rules",
 };
 
 /** Friendly wording for option values shown in dropdowns and badges. */

@@ -4,7 +4,8 @@ import { and, asc, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 import { EXTENSION_STATUSES, can, describePackage, schemas } from "@studio/shared";
 import { z } from "zod";
 import { classTypes, clientPackages, packageCategories, packagePlans } from "../../db/schema.js";
-import { forbidden, notFound } from "../../lib/errors.js";
+import { AppError, forbidden, notFound } from "../../lib/errors.js";
+import { Flags } from "../../lib/flags.js";
 import { inTx, withFlags } from "../../lib/route.js";
 import { parse } from "../../lib/validate.js";
 import { requirePermission } from "../../plugins/auth.js";
@@ -145,6 +146,30 @@ export async function packageRoutes(app: FastifyInstance) {
     await checkRefs(req.auth.orgId, input.changes);
     const result = await withFlags(app, input.acknowledge, (tx, flags) => life.updatePlan(tx, req.auth, id, input, flags));
     return { ...(await presentPlans(req.auth.orgId, [result.plan], true))[0], packagesChanged: result.packagesChanged, flags: result.flags };
+  });
+
+  /**
+   * What a change would do, without saving it: the warnings it would ask about, or why it can't be
+   * made. The form calls this as options are chosen, so the warnings show before Save.
+   */
+  app.post("/package-plans/:id/check", async (req) => {
+    requirePermission(req, "managePackages");
+    const { id } = parse(idParam, req.params);
+    const input = parse(schemas.updatePackagePlan, req.body);
+    await checkRefs(req.auth.orgId, input.changes);
+    const flags = new Flags([]);
+    let blocked: string | null = null;
+    const undo = new Error("dry run");
+    try {
+      await db.transaction(async (tx) => {
+        await life.updatePlan(tx, req.auth, id, input, flags);
+        throw undo; // never saved
+      });
+    } catch (e) {
+      if (e === undo) { /* rolled back, as intended */ } else if (e instanceof AppError && e.status < 500 && e.status !== 404) blocked = e.message;
+      else throw e;
+    }
+    return { flags: flags.list, blocked };
   });
 
   app.post("/package-plans/:id/archive", async (req) => {

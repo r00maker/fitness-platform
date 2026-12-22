@@ -467,7 +467,7 @@ details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: v
 .chips button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 11px; font-size: 13px; color: var(--fg); cursor: pointer; }
 .chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .chips .sw { width: 9px; height: 9px; border-radius: 3px; }
-details.more { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+details.more { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
 details.more > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
 details.more[open] > summary { margin-bottom: 10px; }
 details.more > * + * { margin-top: 10px; }
@@ -486,3 +486,4 @@ details.more > * + * { margin-top: 10px; }
 .cblist li { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--sunk); font-size: 13px; flex-wrap: wrap; }
 .cblist li .grow { flex: 1; min-width: 0; }
 .btn.danger.ghost { color: var(--danger); }
+.checks { display: flex; flex-direction: column; gap: 8px; }
