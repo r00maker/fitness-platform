@@ -397,8 +397,82 @@ export const TEMPLATES: Record<string, (d: D) => Rendered> = {
   }),
 };
 
+// ---------------------------------------------------------------------------
+// One message about several classes (cover for a block of classes, say): `data.many` holds each
+// class's details. Kinds without their own wording list each single message's text.
+// ---------------------------------------------------------------------------
+const classes = (n: number) => `${n} classes`;
+const list = (ds: D[], line: (d: D) => string = (d) => `${when(d)}${d.locationName ? ` at ${s(d.locationName)}` : ""}`) => ds.map((d) => `- ${line(d)}`).join("\n");
+/** The note, if every class has the same one. */
+const sameNote = (ds: D[], key: string) => {
+  const notes = [...new Set(ds.map((d) => s(d[key])))];
+  return notes.length === 1 && notes[0] ? notes[0] : null;
+};
+const first = (ds: D[]) => when(ds[0] ?? {});
+
+const MANY: Record<string, (ds: D[]) => Rendered> = {
+  "instructor.assigned": (ds) => ({
+    subject: `You're teaching ${classes(ds.length)}`,
+    body: `You've been added as the instructor for:\n${list(ds)}`,
+    pushTitle: "New classes assigned",
+    pushBody: `You're teaching ${classes(ds.length)}, from ${first(ds)}.`,
+  }),
+  "instructor.removed": (ds) => ({
+    subject: `You're no longer teaching ${classes(ds.length)}`,
+    body: `You've been taken off these classes. No action is needed.\n${list(ds)}`,
+    pushTitle: "Classes removed from your schedule",
+    pushBody: `You're no longer teaching ${classes(ds.length)}, from ${first(ds)}.`,
+  }),
+  "instructor.changed_for_client": (ds) => ({
+    subject: `New instructors for ${classes(ds.length)} you're booked into`,
+    body: `Your bookings are unchanged; these classes have a new instructor:\n${list(ds, (d) => `${when(d)}: ${s(d.instructorName)}`)}`,
+    pushTitle: "Instructor changes",
+    pushBody: `${classes(ds.length)} you're booked into have a new instructor.`,
+  }),
+  "sub.requested": (ds) => {
+    const note = sameNote(ds, "reason");
+    return {
+      subject: `Cover needed: ${classes(ds.length)}`,
+      body: `${s(ds[0]?.requesterName)} is looking for someone to cover:\n${list(ds)}${note ? `\n\nNote: ${note}.` : ""}\n\nOpen the app to accept the ones you can take.`,
+      pushTitle: "Can you cover some classes?",
+      pushBody: `${classes(ds.length)} need an instructor, from ${first(ds)}.`,
+    };
+  },
+  "sub.request_made": (ds) => {
+    const note = sameNote(ds, "reason");
+    return {
+      subject: `Cover requested: ${classes(ds.length)}`,
+      body: `${s(ds[0]?.requesterName)} has asked for these classes to be covered:\n${list(ds)}${note ? `\n\nNote: ${note}.` : ""}\n\nThey've gone to each class's teaching list. Open the app to choose who covers or assign someone directly.`,
+      pushTitle: "Cover requested",
+      pushBody: `${s(ds[0]?.requesterName)} needs cover for ${classes(ds.length)}.`,
+    };
+  },
+  "sub.filled": (ds) => ({
+    subject: `Cover confirmed: ${classes(ds.length)}`,
+    body: `These classes are covered:\n${list(ds, (d) => `${when(d)}: ${s(d.instructorName)}`)}`,
+    pushTitle: "Cover confirmed",
+    pushBody: `${classes(ds.length)} are covered.`,
+  }),
+  "sub.no_longer_needed": (ds) => ({
+    subject: `Cover no longer needed: ${classes(ds.length)}`,
+    body: `Thanks for checking – these no longer need cover:\n${list(ds)}`,
+    pushTitle: "Cover no longer needed",
+    pushBody: `${classes(ds.length)} are sorted. Thanks!`,
+  }),
+};
+
 export function render(template: string, data: D): Rendered {
   const fn = TEMPLATES[template];
   if (!fn) throw new Error(`Unknown notification template: ${template}`);
-  return fn(data);
+  const many = Array.isArray(data.many) ? (data.many as D[]) : null;
+  if (!many) return fn(data);
+  if (MANY[template]) return MANY[template](many);
+  // No wording of its own: the first message's heading, then each message in turn.
+  const each = many.map(fn);
+  return {
+    subject: `${each[0]!.subject} (and ${each.length - 1} more)`,
+    body: each.map((m) => m.body).join("\n\n"),
+    pushTitle: each[0]!.pushTitle,
+    pushBody: `${each[0]!.pushBody} And ${each.length - 1} more.`,
+  };
 }

@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { app, dayOffset, outbox, person, pool, reset, studio } from "./helpers.js";
+import { render } from "../src/modules/notifications/templates.js";
 
 beforeEach(reset);
 afterAll(async () => {
@@ -307,5 +308,73 @@ describe("cover for several classes", () => {
     const invited = new Map(rows.map((r) => [r.session_id, (r.invited_instructor_ids as string[]).sort()]));
     expect(invited.get(ids[2])).toEqual([s.ben.id, cara.id].sort());
     expect(invited.get(ids[3])).toEqual([cara.id]);
+  });
+});
+
+describe("one message for several classes", () => {
+  const clearOutbox = () => pool.query("delete from notifications");
+  const setup = async () => {
+    const s = await studio({ substituteApproval: "manual" });
+    const mk = async (day: number) =>
+      (await s.owner.call("POST", "/sessions", { classTypeId: s.classTypeId, locationId: s.locationId, instructorId: s.ana.id, capacity: 10, durationMinutes: 50, date: dayOffset(day), startTime: "07:00", acknowledge: ["possible_duplicate"] })).body.id as string;
+    const ids = [await mk(2), await mk(3), await mk(4)];
+    await s.c1.call("POST", "/bookings", { sessionId: ids[0] });
+    await s.c1.call("POST", "/bookings", { sessionId: ids[1] });
+    await s.c2.call("POST", "/bookings", { sessionId: ids[2] });
+    await clearOutbox();
+    return { s, ids };
+  };
+  /** Each person's messages of one kind: how many there are, and how many classes each covers. */
+  const sent = async (template: string, userId: string) => {
+    const rows = (await outbox(template)).filter((n) => n.userId === userId);
+    return { emails: rows.filter((n) => n.channel === "email").length, pushes: rows.filter((n) => n.channel === "push").length, classes: rows.map((n) => (n.data as { many?: unknown[] }).many?.length ?? 1) };
+  };
+
+  it("covering a block sends each person one email and push listing their classes", async () => {
+    const { s, ids } = await setup();
+    expect((await s.owner.call("POST", "/cover/assign", { assignments: ids.map((sessionId) => ({ sessionId, instructorId: s.ben.id })) })).status).toBe(200);
+    expect(await sent("instructor.assigned", s.ben.id)).toEqual({ emails: 1, pushes: 1, classes: [3, 3] });
+    expect(await sent("instructor.removed", s.ana.id)).toEqual({ emails: 1, pushes: 1, classes: [3, 3] });
+    expect(await sent("instructor.changed_for_client", s.c1.id)).toEqual({ emails: 1, pushes: 1, classes: [2, 2] });
+    // One class is an ordinary message.
+    expect(await sent("instructor.changed_for_client", s.c2.id)).toEqual({ emails: 1, pushes: 1, classes: [1, 1] });
+    const [single] = (await outbox("instructor.changed_for_client")).filter((n) => n.userId === s.c2.id);
+    expect((single!.data as { many?: unknown }).many).toBeUndefined();
+
+    const [email] = (await outbox("instructor.assigned")).filter((n) => n.channel === "email");
+    const msg = render("instructor.assigned", email!.data as Record<string, unknown>);
+    expect(msg.subject).toBe("You're teaching 3 classes");
+    expect(msg.body.split("\n")).toHaveLength(4);
+    expect(msg.body).toMatch(/^You've been added as the instructor for:\n- Reformer Pilates on .* at 07:00 at Central\n/);
+    expect(msg.pushBody).toMatch(/^You're teaching 3 classes, from Reformer Pilates on /);
+
+    // Ending cover on them is one message each too.
+    await clearOutbox();
+    expect((await s.owner.call("POST", "/cover/end", { sessionIds: ids })).status).toBe(200);
+    expect(await sent("instructor.removed", s.ben.id)).toEqual({ emails: 1, pushes: 1, classes: [3, 3] });
+    expect(await sent("instructor.assigned", s.ana.id)).toEqual({ emails: 1, pushes: 1, classes: [3, 3] });
+  });
+
+  it("asking for cover on several classes sends each instructor asked one message, with the note once", async () => {
+    const { s, ids } = await setup();
+    expect((await s.ana.call("POST", "/substitute-requests/bulk", { sessionIds: ids.slice(0, 2), reason: "Away for a few days" })).status).toBe(200);
+    expect(await sent("sub.requested", s.ben.id)).toEqual({ emails: 1, pushes: 1, classes: [2, 2] });
+    expect(await sent("sub.request_made", s.owner.id)).toEqual({ emails: 1, pushes: 1, classes: [2, 2] });
+    const [email] = (await outbox("sub.requested")).filter((n) => n.channel === "email");
+    const msg = render("sub.requested", email!.data as Record<string, unknown>);
+    expect(msg.subject).toBe("Cover needed: 2 classes");
+    expect(msg.body).toMatch(/^Ana .* is looking for someone to cover:\n- .*\n- .*\n\nNote: Away for a few days\.\n\nOpen the app to accept the ones you can take\.$/);
+  });
+
+  it("anything without its own wording lists each message, and a failed batch sends nothing", async () => {
+    const msg = render("sub.awaiting_approval", { many: [{ instructorName: "Ben", className: "Mat", displayDate: "Mon 1 Jan", localTime: "07:00" }, { instructorName: "Ben", className: "Mat", displayDate: "Tue 2 Jan", localTime: "07:00" }] });
+    expect(msg.subject).toBe("Cover offered: Mat on Mon 1 Jan at 07:00 (and 1 more)");
+    expect(msg.body.split("\n\n")).toHaveLength(2);
+
+    const { s, ids } = await setup();
+    // The second class can't be given to Ana (she teaches it), so nothing is saved or sent.
+    const r = await s.owner.call("POST", "/cover/assign", { assignments: [{ sessionId: ids[0], instructorId: s.ben.id }, { sessionId: ids[1], instructorId: s.ana.id }] });
+    expect(r.status).toBe(400);
+    expect(await outbox()).toEqual([]);
   });
 });
