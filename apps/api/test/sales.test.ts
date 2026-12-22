@@ -94,6 +94,10 @@ describe("sales: invoices, receipts and refunds", () => {
     const [grant] = await db.select().from(creditGrants).where(eq(creditGrants.clientId, s.c1.id));
     expect(grant).toMatchObject({ amountCents: 8000, note: `Refund for ${inv!.number}` });
     expect((await s.owner.call("POST", `/sales/invoices/${inv!.id}/refunds`, { amountCents: 30000, reason: "x" })).body.error.code).toBe("too_much");
+    // The totals are for the period, whatever status or search is picked.
+    const unpaidOnly = (await s.owner.call("GET", "/sales/transactions?status=open&q=nobody")).body;
+    expect(unpaidOnly.transactions).toHaveLength(0);
+    expect(unpaidOnly.summary).toMatchObject({ takenIn: "SGD 280.00", refunded: "SGD 80.00", nett: "SGD 200.00", unpaid: 0 });
     const r2 = await s.owner.call("POST", `/sales/invoices/${inv!.id}/refunds`, { amountCents: 20000, reason: "Moving away", undoSale: true, acknowledge: ["package_cancel_unused", "package_has_bookings"] });
     expect(r2.status, JSON.stringify(r2.body)).toBe(200);
     expect(r2.body.sale.status).toBe("refunded");
@@ -111,5 +115,21 @@ describe("sales: invoices, receipts and refunds", () => {
     const [inv] = await db.select().from(invoices);
     expect(inv!.status).toBe("void");
     expect((await s.owner.call("GET", "/sales/transactions?status=open")).body.transactions).toHaveLength(0);
+    // Listed under Cancelled.
+    expect((await s.owner.call("GET", "/sales/transactions?status=void")).body.transactions.map((t: { status: string }) => t.status)).toEqual(["void"]);
+  });
+
+  it("previews design changes before they're saved, and saves nothing", async () => {
+    const { s } = await setup();
+    const post = (body: unknown, who = s.owner) => app.inject({ method: "POST", url: "/v1/sales/settings/sample", headers: { authorization: `Bearer ${who.token}`, "content-type": "application/json" }, payload: JSON.stringify(body) });
+    const draft = await post({ kind: "receipt", settings: { businessName: "Draft Studio Pte Ltd", receiptPrefix: "DR-", tax: { enabled: true } } });
+    expect(draft.statusCode).toBe(200);
+    expect(draft.body).toContain("Draft Studio Pte Ltd");
+    expect(draft.body).toContain("DR-00001");
+    expect(draft.body).toContain("GST 9%");
+    expect((await s.owner.call("GET", "/sales/settings")).body.settings).toMatchObject({ businessName: "Test Studio", receiptPrefix: "RCT-" });
+    // The same checks as saving.
+    expect((await post({ settings: { accentColor: "#F5F5F5" } })).statusCode).toBe(400);
+    expect((await post({ settings: {} }, s.ana)).statusCode).toBe(403);
   });
 });

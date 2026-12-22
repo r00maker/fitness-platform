@@ -94,3 +94,24 @@ export async function fileUrl(path: string): Promise<string> {
   if (!res.ok) throw new ApiError(res.status, "file", "That file couldn't be opened.");
   return URL.createObjectURL(await res.blob());
 }
+
+/** A page the API draws (an invoice or receipt), as HTML to show in a frame. */
+export async function apiHtml(path: string, body?: unknown): Promise<string> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const t = await tokenSource();
+  if (t) headers.authorization = `Bearer ${t}`;
+  if (studioId) headers["x-studio-id"] = studioId;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/v1${path}`, { method: body === undefined ? "GET" : "POST", headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, "offline", "We couldn't reach the studio's system. Check your connection and try again.");
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    const e = ((JSON.parse(text || "{}") as { error?: { code?: string; message?: string } }).error ?? {});
+    throw new ApiError(res.status, e.code ?? "error", e.message ?? "That page couldn't be shown.");
+  }
+  return text;
+}

@@ -136,8 +136,8 @@ export async function voidFor(tx: DbOrTx, by: { orderId?: string; feeId?: string
 const esc = (s: unknown) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 /** The invoice or receipt as a self-contained HTML page (email, screen and print). */
-export async function renderDocument(db: DbOrTx, inv: Invoice, kind: "invoice" | "receipt", publicApiUrl: string, opts: { sample?: boolean } = {}) {
-  const s = await settingsFor(db, inv.orgId);
+export async function renderDocument(db: DbOrTx, inv: Invoice, kind: "invoice" | "receipt", publicApiUrl: string, opts: { sample?: boolean; settings?: InvoiceSettings } = {}) {
+  const s = opts.settings ?? (await settingsFor(db, inv.orgId));
   const [org] = await db.select({ name: organizations.name, timezone: organizations.timezone }).from(organizations).where(eq(organizations.id, inv.orgId));
   const refunds = opts.sample ? [] : await db.select().from(invoiceRefunds).where(eq(invoiceRefunds.invoiceId, inv.id));
   let logo = "";

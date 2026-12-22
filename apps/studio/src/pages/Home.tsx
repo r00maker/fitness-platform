@@ -25,7 +25,7 @@ interface Dashboard {
 }
 
 /** Pages built in this app so far; other actions are named but wait for their page. */
-const PAGES: Record<string, string> = { schedule: "/schedule", cover: "/cover", clients: "/clients", packages: "/packages" };
+const PAGES: Record<string, string> = { schedule: "/schedule", cover: "/cover", clients: "/clients", packages: "/packages", fees: "/sales" };
 
 export function Home() {
   const { studio } = useSession();

@@ -88,7 +88,7 @@ export const DEFAULT_INVOICE_SETTINGS: Omit<InvoiceSettings, "businessName"> = {
 };
 
 export const transactionsQuery = z.object({
-  status: z.enum(["all", "open", "paid", "refunded"]).default("all"),
+  status: z.enum(["all", "open", "paid", "refunded", "void"]).default("all"),
   source: z.enum(["all", ...(Object.keys(INVOICE_SOURCES) as InvoiceSource[])]).default("all"),
   q: z.string().trim().max(100).optional(),
   from: z.iso.date().optional(),
@@ -106,6 +106,8 @@ export const refundInvoice = z.object({
   acknowledge: z.array(z.string()).max(20).default([]),
 });
 export const documentQuery = z.object({ kind: z.enum(["invoice", "receipt"]).default("invoice") });
+/** A sample with design changes not saved yet, to see them before saving. */
+export const samplePreview = z.object({ kind: z.enum(["invoice", "receipt"]).default("invoice"), settings: invoiceSettings.default({}) });
 
 // ---------------------------------------------------------------------------
 // Shop

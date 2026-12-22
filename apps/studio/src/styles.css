@@ -487,3 +487,22 @@ details.more > * + * { margin-top: 10px; }
 .cblist li .grow { flex: 1; min-width: 0; }
 .btn.danger.ghost { color: var(--danger); }
 .checks { display: flex; flex-direction: column; gap: 8px; }
+
+/* Sales */
+.sfilters { display: flex; flex-wrap: wrap; gap: 8px; }
+.sfilters input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.sfilters select { flex: 0 1 auto; }
+.bignum { font-family: var(--display); font-size: 22px; font-variant-numeric: tabular-nums; }
+.ivdl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13.5px; }
+.ivdl dt { color: var(--muted); }
+.ivdl dd { margin: 0; min-width: 0; }
+h3.sub { font-size: 14px; margin: 6px 0 4px; }
+.ivacts { flex-wrap: wrap; justify-content: flex-end; }
+.docframe { width: 100%; height: min(70vh, 900px); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.ivdesign { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
+.ivform h2 { font-size: 15px; margin-top: 6px; }
+.ivprev { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ivprev h2 { font-size: 15px; }
+.ivlogo { height: 36px; border-radius: 6px; background: #fff; padding: 2px; border: 1px solid var(--line); }
+.warntext { color: var(--warn); }
+@media (max-width: 1000px) { .ivdesign { grid-template-columns: 1fr; } .ivprev { position: static; } }
