@@ -5,6 +5,7 @@ import { inTx, withFlags } from "../../lib/route.js";
 import { parse } from "../../lib/validate.js";
 import { requireRole } from "../../plugins/auth.js";
 import * as svc from "./service.js";
+import * as many from "./bulk.js";
 
 const idParam = z.object({ id: schemas.id });
 const listQuery = z.object({
@@ -33,6 +34,21 @@ export async function substituteRoutes(app: FastifyInstance) {
     const { id } = parse(idParam, req.params);
     const { acknowledge } = parse(schemas.respondToSub, req.body ?? {});
     return withFlags(app, acknowledge, (tx, flags) => svc.endCover(tx, req.auth, id, flags));
+  });
+
+  // Several classes at once.
+  app.get("/cover/plan", async (req) => many.coverPlan(app.db, req.auth, parse(schemas.coverPlanQuery, req.query)));
+  app.post("/cover/assign", async (req) => {
+    const { assignments, acknowledge } = parse(schemas.assignCoverMany, req.body);
+    return withFlags(app, acknowledge, (tx, flags) => many.assignMany(tx, req.auth, assignments, flags));
+  });
+  app.post("/cover/end", async (req) => {
+    const { sessionIds, acknowledge } = parse(schemas.endCoverMany, req.body);
+    return withFlags(app, acknowledge, (tx, flags) => many.endMany(tx, req.auth, sessionIds, flags));
+  });
+  app.post("/substitute-requests/bulk", async (req) => {
+    const input = parse(schemas.requestCoverMany, req.body);
+    return inTx(app, (tx) => many.requestMany(tx, req.auth, input));
   });
 
   app.get("/substitute-requests", async (req) => {

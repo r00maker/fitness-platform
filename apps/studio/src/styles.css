@@ -418,3 +418,21 @@ details > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: v
 .resp .av.xs { margin: 0; }
 .resp.yes { background: var(--ok-soft); color: var(--ok); }
 .resp.no { background: var(--danger-soft); color: var(--danger); }
+
+/* Cover: several classes at once, and Edit's cover question */
+.covermany-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.covermany { gap: 6px; }
+.cmrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--t); border-radius: 8px; background: var(--surface); }
+.cmrow.off { opacity: .7; }
+.cmrow .check { min-width: 0; }
+.cmrow .txt { min-width: 0; }
+.cmrow .cmwho { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding-left: 24px; }
+.cmrow .cmwho select { flex: 1; min-width: 0; max-width: 320px; }
+.selbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-radius: 8px; background: var(--accent-soft, #e6f0ed); }
+.selbar span { margin-right: auto; font-size: 13px; }
+.reqcard .when .pick { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.plainlist { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.coverkind { padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.coverkind legend { font-size: 13px; font-weight: 600; padding: 0 4px; }
+.coverkind .check { align-items: flex-start; }
+.coverkind .check .hint { display: block; }

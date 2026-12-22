@@ -647,6 +647,15 @@ export const createSubRequest = z.object({
   invitedInstructorIds: z.array(id).max(200).optional(),
 });
 export const approveSub = z.object({ instructorId: id, acknowledge });
+// Cover for several classes at once (an instructor away for a few days, or back early).
+const coverMany = z.array(id).min(1, "Choose at least one class.").max(60, "Up to 60 classes at a time.");
+export const coverPlanQuery = z.object({ instructorId: id, from: localDate, to: localDate });
+export const assignCoverMany = z.object({
+  assignments: z.array(z.object({ sessionId: id, instructorId: id })).min(1, "Choose at least one class.").max(60, "Up to 60 classes at a time."),
+  acknowledge,
+});
+export const endCoverMany = z.object({ sessionIds: coverMany, acknowledge });
+export const requestCoverMany = createSubRequest.omit({ sessionId: true }).extend({ sessionIds: coverMany });
 export const respondToSub = z.object({ acknowledge });
 
 // ---- Packages -------------------------------------------------------------

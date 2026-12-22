@@ -168,7 +168,7 @@ id: cover
 title: Cover requests
 category: Day to day
 summary: Instructors ask for cover; owners and admins assign someone straight away, or ask first and approve.
-keywords: cover, substitute, sub, replacement instructor, swap instructor, can't teach, sick, cover request, assign cover, change cover, end cover, undo cover
+keywords: cover, substitute, sub, replacement instructor, swap instructor, can't teach, sick, cover request, assign cover, change cover, end cover, undo cover, several classes, leave, holiday, away, block of classes
 ---
 **Instructors:** open your class and choose **Ask for cover**, with a reason if you like. The request goes to the instructors who can teach that class, and the studio's admins are told. Your request shows under **Your requests** on the **Cover requests** page until it's sorted, and you can cancel it there.
 
@@ -194,11 +194,22 @@ Whoever covers, the usual instructor and booked clients are told. Classes covere
 
 Whoever was covering, whoever takes over and booked clients are told. If the usual instructor now teaches somewhere else at that time, you're asked first.
 
-**Cover and Edit:** **Edit** changes who *usually* teaches a class. While a class is covered, Edit shows who's covering and sends you to Change cover or End cover. If you change the instructor in Edit while cover is being arranged, you're asked first, and the request is closed. For a class that's already happened, Edit can still mark who taught it as cover, so pay is right.
+**Cover in Edit:** you can also change who teaches in **Edit**. Pick someone else and Edit asks:
 
-![Cover requests: each class that needs cover, who's been asked and who offered.](img/cover.webp)
+- **Cover for Ana** (the usual instructor): just this class. It shows as cover and is listed under **Covered**.
+- **New instructor**: they teach it instead, not as cover. For a repeating class, you can apply this to later classes too.
 
-Home's **Needs attention** shows classes still waiting for cover, most urgent first.
+On a covered class, picking someone else in Edit changes the cover, and picking the usual instructor ends it. Edit, the cover buttons and **Cover requests** all keep the same record, so use whichever is handiest.
+
+**Several classes at once:** when someone's away for a few days, choose **Cover several classes** on **Cover requests** or the **Schedule**:
+
+1. Choose who's away and the dates. Their classes are listed, and the ones needing cover are ticked.
+2. Either **Assign someone now** (one person for all of them, or someone different for any class) or **Ask instructors first** (choose who's asked; each class goes to them, minus anyone busy then).
+3. Save. If anyone's busy at one of the times, you're asked once, with each class named.
+
+Instructors can do the same for their own classes with **Ask for cover on several classes**, with one reason for all.
+
+**Someone's back early:** under **Covered**, tick the classes and choose **End cover** to give them all back at once.
 
 ---
 id: closures
