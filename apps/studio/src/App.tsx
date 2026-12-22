@@ -5,18 +5,24 @@ import { ChooseStudio, SignIn } from "./pages/SignIn";
 import { Home } from "./pages/Home";
 import { Schedule } from "./pages/Schedule";
 import { ClassPage } from "./pages/ClassPage";
+import { Clients } from "./pages/Clients";
+import { ClientPage } from "./pages/ClientPage";
 
 function Gate() {
   const { loading, signedIn, studio } = useSession();
   if (loading && !signedIn) return <main className="gate"><p className="loading">Opening…</p></main>;
   if (!signedIn) return <SignIn />;
   if (!studio) return <ChooseStudio />;
+  // The client directory is for owners and admins (the API checks too).
+  const manager = studio.role === "owner" || studio.role === "admin";
   return (
     <Layout key={studio.id}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/schedule" element={<Schedule />} />
         <Route path="/classes/:id" element={<ClassPage />} />
+        {manager && <Route path="/clients" element={<Clients />} />}
+        {manager && <Route path="/clients/:id" element={<ClientPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
