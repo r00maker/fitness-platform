@@ -361,6 +361,63 @@ try {
       await dialog.getByRole("button", { name: "Cancel class" }).click();
       await p.locator(".classhead .tag.bad").waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: Cancel class`, /Cancelled/.test(await p.locator(".classhead").innerText()) && (await p.getByRole("button", { name: "Edit" }).count()) === 0);
+      // Clients: the list, then Zoe's page.
+      if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+      await p.getByRole("link", { name: "Clients" }).click();
+      await p.getByRole("heading", { name: "Clients", exact: true }).waitFor();
+      await p.locator(".tbl tbody tr.click").first().waitFor();
+      const heads = (await p.locator(".tbl th").allInnerTexts()).join("|");
+      ok(`${label}: Clients lists everyone with waiver, health, package, classes, last class, spend and tags`, (await p.locator(".tbl tbody tr.click").count()) >= 5 && /WAIVER/i.test(heads) && /NETT SPEND/i.test(heads) && /TAGS/i.test(heads), heads);
+      ok(`${label}: Zoe's row shows her pack`, /5-class pack · \d left/.test(await p.locator("tr", { hasText: "Zoe Lee" }).innerText()));
+      ok(`${label}: Clients fits`, await noHScroll());
+      await p.waitForTimeout(300); // the phone menu slides away first
+      await shot("clients");
+      if (label === "phone") {
+        // Phones show each client as a card, with a Sort menu instead of column headings.
+        ok(`${label}: clients as cards on phones`, !(await p.locator(".tbl thead").isVisible()) && (await p.locator(".tbl tr.click").first().evaluate((el) => getComputedStyle(el).display)) === "flex");
+        await p.getByLabel("Sort").selectOption("classes");
+        await p.locator(".tbl tbody tr.click").first().waitFor();
+        ok(`${label}: sort by classes attended`, /Ivy Ong|Mia Tan|Ben Tan/.test(await p.locator(".tbl tbody tr.click").first().innerText()));
+      } else {
+        await p.getByRole("button", { name: /^Classes/ }).click();
+        await p.waitForFunction(() => document.querySelector(".thsort[aria-pressed='true']")?.textContent?.startsWith("Classes"));
+        ok(`${label}: sort by classes attended`, (await p.locator(".thsort[aria-pressed='true']").textContent()) === "Classes ↓");
+      }
+      await p.getByLabel("Search clients").fill("zoe");
+      await p.waitForFunction(() => document.querySelectorAll(".tbl tbody tr.click").length === 1, null, { timeout: 5000 }).catch(() => {});
+      ok(`${label}: search finds Zoe`, (await p.locator(".tbl tbody tr.click").count()) === 1 && /1<\/b> of/.test(await p.locator("main").innerHTML()));
+      await p.locator("tr", { hasText: "Zoe Lee" }).click();
+      await p.getByRole("heading", { name: "Zoe Lee", level: 1 }).waitFor();
+      ok(`${label}: Zoe's page: details, packages, classes and fees`, (await p.getByRole("heading", { name: "Packages" }).isVisible()) && (await p.getByRole("heading", { name: "Fees" }).isVisible()) && (await p.getByRole("heading", { name: "History" }).isVisible()) && /5-class pack/.test(await p.locator(".card", { hasText: "Packages" }).innerText()) && /zoe@client\.test/.test(await p.locator(".cdetail").innerText()));
+      ok(`${label}: waiver shows as done`, /Done/.test(await p.locator(".cdetail").innerText()));
+      // A health note from the desk, then resolved.
+      await p.getByRole("button", { name: "+ Add" }).click();
+      await dialog.getByLabel("What should instructors know?").fill("Sore left knee, avoid deep lunges");
+      await dialog.getByRole("button", { name: "Add note" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".cdetail .note").first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: health note added`, /Injury · Knee/.test(await p.locator(".cdetail").innerText()), await p.locator(".cdetail").innerText().catch(() => ""));
+      await p.getByRole("button", { name: /Mark Injury · Knee resolved/ }).click();
+      await p.locator(".cdetail .note").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: and marked resolved`, (await p.locator(".cdetail .note").count()) === 0);
+      // A new tag.
+      await p.getByRole("button", { name: /^(\+ Tag|Edit)$/ }).click();
+      await dialog.getByLabel("New tag").fill(`Regular ${label}`);
+      await dialog.getByRole("button", { name: "Save tags" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".cdetail .ctag", { hasText: `Regular ${label}` }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: tag added`, (await p.locator(".cdetail .ctag", { hasText: `Regular ${label}` }).count()) === 1);
+      // Sell a package at the desk.
+      await p.getByRole("button", { name: "Sell a package" }).click();
+      await dialog.getByLabel("Package").selectOption({ label: (await dialog.getByLabel("Package").locator("option", { hasText: "Unlimited" }).innerText()) });
+      await dialog.getByLabel("How they paid").selectOption("cash");
+      if (label === "desk") await shot("sell");
+      await dialog.getByRole("button", { name: "Sell package" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".pkgrow", { hasText: "Unlimited monthly" }).first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: package sold and on her account`, /Sold/.test(await p.locator(".toast").innerText().catch(() => "")) && (await p.locator(".pkgrow", { hasText: "Unlimited monthly" }).count()) >= 1);
+      ok(`${label}: client page fits`, await noHScroll());
+      await shot("client");
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
@@ -380,6 +437,11 @@ try {
       await login("ana@harbour.test");
       await p.getByRole("heading", { name: /Good (morning|afternoon|evening), Ana/ }).waitFor();
       ok(`${label}: instructor menu says My day and My schedule`, (await p.locator(".navitem").allInnerTexts()).join("|").includes("My day") && (await p.locator(".navitem").allInnerTexts()).join("|").includes("My schedule"));
+      ok(`${label}: instructors don't see Clients`, !(await p.locator(".navitem").allInnerTexts()).includes("Clients"));
+      // Go there inside the app (no reload), as a typed link would.
+      await p.evaluate(() => { history.pushState({}, "", "/clients"); dispatchEvent(new PopStateEvent("popstate")); });
+      await p.waitForURL((u) => !u.pathname.startsWith("/clients"), { timeout: 5000 }).catch(() => {});
+      ok(`${label}: or open the Clients page`, !/\/clients/.test(p.url()) && (await p.getByRole("heading", { name: "Clients", exact: true }).count()) === 0);
       await p.goto(`${APP}/schedule?view=day`);
       await p.locator(".wgrid.single .ev").first().waitFor();
       ok(`${label}: instructor's schedule has no instructor filter`, (await p.getByRole("combobox", { name: "Instructor" }).count()) === 0);

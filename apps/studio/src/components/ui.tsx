@@ -31,6 +31,7 @@ const I = {
   home: <path d="M4 11.5 12 5l8 6.5V20h-5v-5H9v5H4z" />,
   cal: <><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M9 3.5v4M15 3.5v4" /></>,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  people: <><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19" /></>,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
 export const Icon = ({ name }: { name: keyof typeof I }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[name]}</svg>;
@@ -58,6 +59,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const nav = [
     { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
     { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
+    ...(studio.role === "owner" || studio.role === "admin" ? [{ to: "/clients", label: "Clients", icon: "people" as const }] : []),
   ];
   return (
     <div className="app">
@@ -82,7 +84,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <h3>Help</h3>
           <button type="button" className="navitem" style={{ background: "none", textAlign: "left" }} onClick={() => void openHelp()} aria-label="Help centre (opens in a new tab)"><Icon name="book" />Help centre</button>
         </div>
-        <p className="muted" style={{ padding: "0 10px", fontSize: 12.5 }}>More pages are on their way: clients, sales and setup.</p>
+        <p className="muted" style={{ padding: "0 10px", fontSize: 12.5 }}>More pages are on their way: sales and setup.</p>
         <div className="sidefoot">
           {studios.length > 1 && (
             <label className="field" style={{ fontSize: 12 }}>Studio

@@ -50,7 +50,10 @@ category: Clients & packages
 summary: Everyone who books with you, and people who might.
 keywords: clients, members, customers, leads, prospects, enquiries, walk-in, classpass, profile, history, tags
 ---
-- **Clients:** everyone who books with you, with their history, tags, packages and fees. Owners and admins only.
+- **Clients:** everyone who books with you. Owners and admins only.
+  - The list shows, for each person, their waiver, health notes, the packages they can use, classes attended, their last class, what they've spent (after refunds) and their tags. Search by name, email or phone, pick a tag, or sort by name, classes, last class or spend. On phones each person is a small card, with a Sort menu.
+  - Open someone to see their contact details, attended, no-shows and late cancels, their classes coming up and their history (tap a class to open it), packages and fees.
+  - From there you can **mark their waiver done** (or undo it if it was marked by mistake), **add a health note** they told you about or mark one resolved, **add or remove tags** (or make a new one), **sell a package** they've paid for at the desk (they get a receipt by email), and **waive a fee**.
 - **Leads:** people who aren't paying members yet, like ad enquiries, walk-ins and ClassPass clients. When a ClassPass client buys one of your packages, they become a member.
 
 Instructors and Front of House see contact details on class lists only.

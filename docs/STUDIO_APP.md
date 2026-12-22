@@ -4,7 +4,7 @@
 
 Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React Router, with no state library. Each page loads what it shows from the API, and the API decides what each role may see and do.
 
-## What's built (stages 1, 2a and 2b)
+## What's built (stages 1, 2a, 2b and 3)
 
 | Address | What |
 |---|---|
@@ -12,10 +12,12 @@ Built like the client web app (`apps/web`): Vite, React 18, TypeScript and React
 | (signed in, no studio chosen) | **Which studio**, for people on more than one team. Someone who's only a client is told to use the studio's app; someone on no team is told to ask their owner for an invitation, or to book a walkthrough if they're new to Skedoo. |
 | `/` | **Home** (instructors: **My day**). Today (people booked, how full, up next), today's classes with what needs doing, needs attention, the week ahead, and how it's going. On phones, what needs attention comes straight after Today. |
 | `/schedule` | **Schedule** (instructors: **My schedule**, their own classes only). Day, week and month, location and instructor filters, Show cancelled, and the class-type key (tap a type to show only it). It looks like the preview: the week (on computers) and the day are hour by hour, each class placed at its time and as tall as it is long, side by side when they overlap, with the red line for now. A class's full name always shows (names wrap; a short block drops its second line, then grows over the grid). Week blocks show the time, name, who teaches and how full; day blocks add the room and a fill bar. Warnings (double-booked, no instructor) show as a small mark. The month grid shows each class's time and teacher. Phones get the week as a list and the month as a grid of days with dots and the chosen day's classes. The view, date, filters and types are in the address. The schedule uses the whole width of the screen, ultrawide included; Home and a class's page stop at 1680px, centred, so lists stay easy to read. |
+| `/clients` | **Clients** (owners and admins only; the API's `viewClientDetails`). Everyone, as in the preview's table: name (and ClassPass), waiver (when the studio asks for one), health notes, the packages they can use with classes left, classes attended (or New), last class, nett spend and tags. Search by name, email or phone, filter by a tag, sort by name, classes, last class or spend (`GET /clients/overview`). On phones each client is a card with a Sort menu, showing only what's worth seeing (a done waiver or an empty column is left out). |
+| `/clients/:id` | **A client:** attended, no-shows and late cancels; phone and email (tap to call or write); whether they show on class lists; waiver, health notes and tags; packages (usable first, past ones folded away); classes coming up and their history, each linking to the class; fees (`GET /clients/:id`, `GET /clients/:id/packages`). Owners and admins can **Mark done** (or **Undo**, with a reason) the waiver, **+ Add** a health note or mark one **Resolved**, edit **tags** (or make a new one), **Sell a package** paid at the desk (package, how they paid, a note; `POST /clients/:id/packages`), and **Waive** a pending fee with a reason. |
 | `/classes/:id` | **A class:** when and where, who teaches, booked, waiting, checked in; who's coming with their flags (first class, no waiver, health notes, pinned tags); **check-in** (Check in, No-show, tap again to undo; everyone not marked; everyone not here as no-show); the waitlist; cancellations. Owners and admins also get **Edit**, **Duplicate to next week** and **Cancel class**, and book clients in (below). |
 
 On every page:
-- **The menu:** on the left on computers, behind ☰ on phones. It holds the pages above, **Help centre** (a signed 12-hour link from `GET /help/link`, in a new tab), the studio switcher (for people on more than one team), and Sign out.
+- **The menu:** on the left on computers, behind ☰ on phones. It holds the pages above (Clients for owners and admins only), **Help centre** (a signed 12-hour link from `GET /help/link`, in a new tab), the studio switcher (for people on more than one team), and Sign out.
 - **The trial bar,** while the studio is on a free trial: days left and what the trial doesn't include.
 
 **Adding and changing classes (owners and admins; `components/ClassForm.tsx`).** The preview's class form, as a dialog on computers and a sheet from the bottom on phones. It opens from **+ New class** on Home and the Schedule, or by double-clicking an empty time on the week or day (that day, to the quarter hour).
@@ -41,7 +43,7 @@ On every page:
 The menu says more pages are on the way. In order:
 1. ~~Adding and changing classes~~ (done). Still to come for classes: dragging a class to a new time, Edit many, Arrange cover, and appointments.
 2. ~~Booking a client in, moving and cancelling bookings~~ (done). Still to come: picking a spot in rooms with spot booking, ClassPass bookings, and holding a spot from the waitlist by hand.
-3. Clients.
+3. ~~Clients~~ (done). Still to come: the preview's filters and saved segments (with emailing them), which belong with Marketing.
 4. Cover requests.
 5. Packages and Sales.
 6. Setup.
@@ -74,7 +76,7 @@ It expects the API on `http://localhost:3000`, and dev sign-in when `VITE_AUTH` 
 pnpm --filter @studio/studio e2e
 ```
 
-`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 132 checks:
+`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 161 checks:
 - **The owner:**
   - Home, with up next and the week ahead;
   - the week filling the screen at 1280, 1920, 2560 and 3440px wide (Home centred at a reading width);
@@ -85,8 +87,9 @@ pnpm --filter @studio/studio e2e
   - adding a class (it shows straight away), a weekly class making 3 a week apart, editing the time (the length is kept), duplicating to next week, cancelling (class back or nothing, never money), and double-clicking 2pm to open the form at 2pm that day; the form fits the screen (a sheet on phones);
   - refunding yesterday's class for Ivy, who paid at the studio: Refund (not Move or Cancel) on a past class, and she gets a free class credit;
   - booking clients: Add client finds Zoe and picks her 5-class pack (a class is used); Leo has no package, which is explained, asked about, then booked as pay at the studio; moving Leo to the 5pm class the next day; cancelling Zoe in good time gives the class back; a full class offers the waitlist, and Remove takes her off it;
+  - Clients: everyone listed with waiver, health, package, classes, last class, spend and tags, Zoe's pack on her row; sorting by classes (the Sort menu and cards on phones); search finding Zoe; her page with details, packages, classes and fees; adding a health note and marking it resolved; adding a new tag; selling her an unlimited membership paid in cash;
   - Help centre opening, signed in.
-- **The instructor:** My day and My schedule, with no instructor filter; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.
+- **The instructor:** My day and My schedule, with no instructor filter; no Clients in the menu, and the Clients page doesn't open; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.
 - **A client's account:** pointed to the studio's app.
 - **A new trial studio:** the trial bar.
 

@@ -107,3 +107,34 @@ describe("booking a class you can't cancel for free", () => {
     expect((await s.c1.call("POST", "/bookings", { sessionId: c, acknowledge: ["no_free_cancel"] })).status).toBe(201);
   });
 });
+
+describe("the Clients page", () => {
+  it("lists everyone with waiver, health, package, classes, spend and tags; searches, filters and sorts", async () => {
+    const { s, foh, mk } = await setup();
+    const plan = await s.owner.call("POST", "/package-plans", { name: "5-class pack", kind: "credits", credits: 5, priceCents: 15000, validityValue: 2, validityUnit: "months" });
+    await s.owner.call("POST", `/clients/${s.c1.id}/packages`, { planId: plan.body.id });
+    const b = await s.owner.call("POST", "/bookings", { sessionId: await mk(), clientId: s.c1.id });
+    await db.update(bookings).set({ attendance: "present" }).where(eq(bookings.id, b.body.id));
+    await s.owner.call("POST", `/clients/${s.c2.id}/health-notes`, { description: "Sore left knee" });
+    const tag = await s.owner.call("POST", "/client-tags", { name: "Regular" });
+    await s.owner.call("PUT", `/clients/${s.c3.id}/tags`, { tagIds: [tag.body.id] });
+
+    const all = await s.owner.call("GET", "/clients/overview");
+    expect(all.status, JSON.stringify(all.body)).toBe(200);
+    expect(all.body.total).toBe(3);
+    const chloe = all.body.clients.find((c: { id: string }) => c.id === s.c1.id);
+    expect(chloe).toMatchObject({ packages: ["5-class pack · 4 left"], classesAttended: 1, nettSpend: "SGD 150.00", nettSpendCents: 15000, waiver: "not_required" });
+    expect(chloe.lastClassAt).toBeTruthy();
+    expect(all.body.clients.find((c: { id: string }) => c.id === s.c2.id).health).toEqual([expect.stringMatching(/injury/i)]);
+
+    expect((await s.owner.call("GET", "/clients/overview?sort=spend")).body.clients[0].id).toBe(s.c1.id);
+    expect((await s.owner.call("GET", "/clients/overview?q=dev")).body.clients.map((c: { id: string }) => c.id)).toEqual([s.c2.id]);
+    expect((await s.owner.call("GET", `/clients/overview?tagId=${tag.body.id}`)).body.clients.map((c: { id: string }) => c.id)).toEqual([s.c3.id]);
+    // Owners and admins only.
+    expect((await foh.call("GET", "/clients/overview")).status).toBe(403);
+    expect((await s.ana.call("GET", "/clients/overview")).status).toBe(403);
+    // A client's page links each class (for the studio app).
+    const detail = await s.owner.call("GET", `/clients/${s.c1.id}`);
+    expect(detail.body).toMatchObject({ timezone: "Asia/Singapore", history: [{ sessionId: expect.any(String), className: "Reformer Pilates", payment: "package" }] });
+  });
+});
