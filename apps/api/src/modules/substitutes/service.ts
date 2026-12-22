@@ -118,7 +118,9 @@ async function fill(tx: DbOrTx, auth: AuthContext, r: RequestRow, instructorId: 
   await notifyInstructorChange(tx, auth.orgId, updated!, s.instructorId, { notifyClients: true, actorId: "" });
   const info = { ...(await describeSession(tx, updated!)), requestId: r.id, instructorName: await userName(tx, instructorId) };
   const admins = await staffIds(tx, auth.orgId, ["owner", "admin"]);
-  await notify(tx, { orgId: auth.orgId, userIds: [r.requestedBy, ...admins].filter((id) => id !== instructorId && id !== s.instructorId), template: "sub.filled", data: info });
+  // Whoever did it (approved, assigned, or accepted first) doesn't need telling.
+  const tell = [...new Set([r.requestedBy, ...admins])].filter((id) => id !== instructorId && id !== s.instructorId && id !== auth.userId);
+  await notify(tx, { orgId: auth.orgId, userIds: tell, template: "sub.filled", data: info });
   // Anyone else who offered is told it's sorted.
   const others = await tx
     .select({ id: substituteResponses.instructorId })
@@ -176,6 +178,35 @@ export async function assignSubDirectly(tx: DbOrTx, auth: AuthContext, requestId
   if (!["open", "awaiting_approval"].includes(r.status)) throw conflict("request_closed", "This class no longer needs cover.");
   const teachers = await staffIds(tx, auth.orgId, ["owner", "admin", "instructor"]);
   if (!teachers.includes(instructorId)) throw notFound("instructor");
+  return fill(tx, auth, r, instructorId, flags, now);
+}
+
+/**
+ * An owner or admin putting someone on a class as cover straight away, with no request first.
+ * If cover was already requested, that request is filled (and everyone asked is told it's sorted);
+ * otherwise one is recorded as filled, so it shows under Covered like any other.
+ */
+export async function coverDirectly(tx: DbOrTx, auth: AuthContext, sessionId: string, instructorId: string, flags: Flags, now = new Date()) {
+  if (!isManager(auth)) throw forbidden("Your studio's admin arranges who covers.");
+  const s = await lockSession(tx, auth.orgId, sessionId);
+  if (s.status !== "scheduled" || s.startsAt <= now) throw conflict("class_not_upcoming", "Cover can only be arranged for upcoming classes.");
+  if (instructorId === s.instructorId) throw badRequest("already_teaching", "They're already teaching this class. Choose someone else to cover.");
+  const teachers = await staffIds(tx, auth.orgId, ["owner", "admin", "instructor"]);
+  if (!teachers.includes(instructorId)) throw notFound("instructor");
+  const [open] = await tx
+    .select()
+    .from(substituteRequests)
+    .where(and(eq(substituteRequests.sessionId, s.id), inArray(substituteRequests.status, ["open", "awaiting_approval"])))
+    .for("update");
+  const org = await getOrg(tx, auth.orgId);
+  const r =
+    open ??
+    (
+      await tx
+        .insert(substituteRequests)
+        .values({ orgId: auth.orgId, sessionId: s.id, requestedBy: auth.userId, originalInstructorId: s.instructorId, approvalMode: org.substituteApproval, invitedInstructorIds: [instructorId] })
+        .returning()
+    )[0]!;
   return fill(tx, auth, r, instructorId, flags, now);
 }
 

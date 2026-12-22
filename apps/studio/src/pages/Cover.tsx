@@ -104,7 +104,7 @@ export function Cover() {
         {section("Asked of you", open.filter((r) => !mine(r) && r.youWereAsked), "Nothing waiting for you.")}
         {section("Your requests", [...open, ...filled].filter(mine), "You haven't asked for cover. Use “Ask for cover” on one of your classes. Your admin arranges who covers.")}
       </>}
-      {assign && <AssignCover c={toClass(assign)} requestId={assign.id} onClose={() => setAssign(null)} onDone={(m) => { setAssign(null); say(m); load(); }} />}
+      {assign && <AssignCover c={toClass(assign)} onClose={() => setAssign(null)} onDone={(m) => { setAssign(null); say(m); load(); }} />}
       {toast}
     </>
   );

@@ -39,8 +39,8 @@ On every page:
 
 **Cover (`components/Cover.tsx`).** As in the preview.
 - **Ask for cover** (an instructor, their own upcoming class): a reason or note; it goes to the class's teaching list and the admins are told (`POST /substitute-requests`).
-- **Arrange cover** (owners and admins): every other instructor, marked if they teach this class or are busy then, with the suggested ones ticked (`GET /sessions/:id/cover-options`); a note; **Send request** asks the ticked ones.
-- **Assign cover** (from Cover requests): pick one instructor; the class is theirs straight away (`POST /substitute-requests/:id/assign`; the API asks first if they're teaching at that time).
+- **Arrange cover** (owners and admins, on a class): every other instructor, marked if they teach this class or are busy then (`GET /sessions/:id/cover-options`). It opens on **Assign someone now**: pick one and **Assign cover**, and the class is theirs straight away with no request first (`POST /sessions/:id/cover`). Or **Ask instructors first**: the suggested ones are ticked, add a note, and **Send request** asks them (`POST /substitute-requests`).
+- **Assign cover** (from Cover requests, or on a class that already has a request): pick one instructor; the class is theirs straight away. Also `POST /sessions/:id/cover`, which fills the open request (everyone who offered is told it's sorted), or records one as filled when there was none, so it shows under Covered. The API asks first if they're teaching at that time. Whoever did it isn't sent "cover sorted" about their own action.
 - The app knows who's signed in (`userId` on `GET /me/studios`), for "your class" and "your requests".
 
 **Anything unusual is asked first.** When the API asks before doing something unusual (`needs_confirmation`, such as checking everyone in before the class has started), the app shows the API's own words with **Yes, go ahead** and **No**. Yes sends the action again with that question answered (`components/Confirm.tsx`).
@@ -83,7 +83,7 @@ It expects the API on `http://localhost:3000`, and dev sign-in when `VITE_AUTH` 
 pnpm --filter @studio/studio e2e
 ```
 
-`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 187 checks:
+`e2e/run.mjs` runs the real API, seeded on a throwaway `_e2e` database, and the app, in a real browser on desktop and iPhone 13. 193 checks:
 - **The owner:**
   - Home, with up next and the week ahead;
   - the week filling the screen at 1280, 1920, 2560 and 3440px wide (Home centred at a reading width);
@@ -97,7 +97,7 @@ pnpm --filter @studio/studio e2e
   - Clients: everyone listed with waiver, health, package, classes, last class, spend and tags, Zoe's pack on her row; sorting by classes (the Sort menu and cards on phones); search finding Zoe; her page with details, packages, classes and fees; adding a health note and marking it resolved; adding a new tag; selling her an unlimited membership paid in cash;
   - Help centre opening, signed in.
 - **The instructor:** My day and My schedule, with no instructor filter; no Clients in the menu, and the Clients page doesn't open; Cover requests in the menu; no New class, no Edit or Cancel on a class, and no booking, moving or cancelling for clients.
-- **Cover:** Ana asks for cover on her class with a reason and sees it under Your requests; Kai (a second instructor) sees it under Asked of you with her reason and offers; the owner sees it needs approval with Kai's reply, approves Kai, and the class is his; the owner arranges cover on another class (Kai ticked, as he's free), it shows as arranged for Ana, and Assign gives it to Kai straight away.
+- **Cover:** Ana asks for cover on her class with a reason and sees it under Your requests; Kai (a second instructor) sees it under Asked of you with her reason and offers; the owner sees it needs approval with Kai's reply, approves Kai, and the class is his; the owner gives another class to Kai in one step (Arrange cover starts on Assign someone now), and the class shows him covering for Ana, listed under Covered; on a third class the owner asks first (Kai ticked, as he's free), it shows as arranged for Ana, and Assign someone on Cover requests gives it to Kai.
 - **A client's account:** pointed to the studio's app.
 - **A new trial studio:** the trial bar.
 

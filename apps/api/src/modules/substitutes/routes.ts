@@ -21,6 +21,13 @@ export async function substituteRoutes(app: FastifyInstance) {
     return svc.coverOptions(app.db, req.auth, id);
   });
 
+  /** Owners and admins: put someone on the class as cover now, with or without a request first. */
+  app.post("/sessions/:id/cover", async (req) => {
+    const { id } = parse(idParam, req.params);
+    const { instructorId, acknowledge } = parse(schemas.approveSub, req.body);
+    return withFlags(app, acknowledge, (tx, flags) => svc.coverDirectly(tx, req.auth, id, instructorId, flags));
+  });
+
   app.get("/substitute-requests", async (req) => {
     const { status, upcoming } = parse(listQuery, req.query);
     return svc.listSubRequests(app.db, req.auth, status ? [status] : ["open", "awaiting_approval"], { upcomingOnly: upcoming });

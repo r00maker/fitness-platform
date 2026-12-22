@@ -494,16 +494,31 @@ try {
       await covered.waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: approved: Kai covers Ana's class`, /Kai Wong is covering/.test(await p.locator(".toast").innerText().catch(() => "")) && /Covered by Kai Wong/.test(await covered.innerText().catch(() => "")));
       ok(`${label}: and the class says so`, (await call(owner, "GET", `/sessions/${askClass.id}`)).instructor?.name === "Kai Wong");
-      // The owner arranges cover for another class, then assigns Kai straight away.
+      // The owner gives another class to Kai in one step, with no request first.
       await inApp(`/classes/${arrangeClass.id}`);
       await p.getByRole("button", { name: "Arrange cover" }).click();
+      await dialog.getByRole("radio", { name: /Kai Wong/ }).waitFor();
+      ok(`${label}: Arrange cover starts with assigning someone now`, (await dialog.getByRole("button", { name: "Assign someone now" }).getAttribute("aria-pressed")) === "true");
+      await dialog.getByRole("radio", { name: /Kai Wong/ }).check();
+      if (label === "desk") await shot("assign-cover");
+      await dialog.getByRole("button", { name: "Assign cover" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".classhead", { hasText: "Kai Wong" }).waitFor({ timeout: 5000 }).catch(() => {});
+      { const t = await p.locator(".toast").innerText().catch(() => ""), h = await p.locator(".classhead").innerText(); ok(`${label}: assigned in one step: Kai covers for Ana`, /Kai Wong is covering/.test(t) && /With Kai Wong\s*Cover\s*for Ana Lim/i.test(h), `${t} | ${h}`); }
+      // Or ask instructors first, then assign from Cover requests.
+      const askFirst = onDay.find((x) => x.localStartTime === "12:30");
+      await inApp(`/classes/${askFirst.id}`);
+      await p.getByRole("button", { name: "Arrange cover" }).click();
+      await dialog.getByRole("button", { name: "Ask instructors first" }).click();
       await dialog.getByRole("checkbox", { name: /Kai Wong/ }).waitFor();
-      ok(`${label}: Arrange cover asks Kai, who's free`, await dialog.getByRole("checkbox", { name: /Kai Wong/ }).isChecked());
+      ok(`${label}: asking first ticks Kai, who's free`, await dialog.getByRole("checkbox", { name: /Kai Wong/ }).isChecked(), JSON.stringify(await call(owner, "GET", `/sessions/${askFirst.id}/cover-options`)) + " " + (await dialog.innerText()).replace(/\n/g, " / "));
       await dialog.getByRole("button", { name: "Send request" }).click();
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
-      ok(`${label}: cover request sent to Kai`, /sent to Kai/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await p.getByRole("button", { name: "Assign cover" }).waitFor({ timeout: 5000 }).catch(() => {});
+      { const t = await p.locator(".toast").innerText().catch(() => ""), n = await p.getByRole("button", { name: "Assign cover" }).count(); ok(`${label}: cover request sent to Kai, and the class offers Assign cover`, /sent to Kai/.test(t) && n === 1, `${t} | ${n}`); }
       await inApp("/cover");
-      const arranged = p.getByRole("region", { name: "Needs attention" }).locator(".reqcard", { hasText: askDate }).filter({ hasText: "6:30pm" });
+      const arranged = p.getByRole("region", { name: "Needs attention" }).locator(".reqcard", { hasText: askDate }).filter({ hasText: "12:30pm" });
       await arranged.waitFor({ timeout: 5000 }).catch(() => {});
       ok(`${label}: it shows as arranged by the owner for Ana`, /Arranged by Olivia Tan for Ana Lim/.test(await arranged.innerText().catch(() => "")) && /Waiting for replies/.test(await arranged.innerText().catch(() => "")));
       await arranged.getByRole("button", { name: "Assign someone" }).click();
@@ -511,8 +526,10 @@ try {
       await dialog.getByRole("button", { name: "Assign" }).click();
       await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
-      await p.getByRole("region", { name: "Covered" }).locator(".reqcard", { hasText: askDate }).filter({ hasText: "6:30pm" }).waitFor({ timeout: 8000 }).catch(() => {});
-      ok(`${label}: assigned: Kai covers it straight away`, (await p.getByRole("region", { name: "Covered" }).locator(".reqcard", { hasText: askDate }).filter({ hasText: "6:30pm" }).count()) === 1);
+      const coveredHere = (t) => p.getByRole("region", { name: "Covered" }).locator(".reqcard", { hasText: askDate }).filter({ hasText: t });
+      await coveredHere("12:30pm").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: assigned from Cover requests`, (await coveredHere("12:30pm").count()) === 1);
+      ok(`${label}: the one-step cover is listed as Covered too`, /Covered by Kai Wong/.test(await coveredHere("6:30pm").innerText().catch(() => "")));
       ok(`${label}: Cover requests fits`, await noHScroll());
       await signOut();
 
