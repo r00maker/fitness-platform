@@ -248,7 +248,7 @@ try {
       await dialog.getByLabel("Start time, hour").selectOption("17");
       await dialog.getByLabel("Start time, minutes").selectOption("0");
       await dialog.getByLabel("Repeat").selectOption("1");
-      await dialog.getByLabel("Number of classes").fill("3");
+      await dialog.getByLabel("Number of classes", { exact: true }).fill("3");
       ok(`${label}: the repeat says what it will make`, /3 classes/.test(await dialog.locator(".box", { hasText: "Repeat" }).innerText()));
       await dialog.getByRole("button", { name: "Create 3 classes" }).click();
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
@@ -276,6 +276,8 @@ try {
       await dialog.locator(".pickrow", { hasText: "Zoe Lee" }).click();
       await dialog.getByLabel("Pay with").waitFor({ timeout: 5000 }).catch(() => {});
       ok(`${label}: Add client finds them and picks their package`, /5-class pack · 5 classes left/.test(await dialog.getByLabel("Pay with").innerText().catch(() => "")));
+      // She may have more than one (an extension can make the pack the one ending later): use the pack.
+      await dialog.getByLabel("Pay with").selectOption((await dialog.getByLabel("Pay with").locator("option", { hasText: "5-class pack" }).first().getAttribute("value")) ?? "");
       ok(`${label}: the booking dialog fits the screen`, await dialog.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }) && (await noHScroll()));
       if (label === "phone") await shot("add-client");
       await dialog.getByRole("button", { name: "Book in" }).click();
@@ -418,6 +420,103 @@ try {
       ok(`${label}: package sold and on her account`, /Sold/.test(await p.locator(".toast").innerText().catch(() => "")) && (await p.locator(".pkgrow", { hasText: "Unlimited monthly" }).count()) >= 1);
       ok(`${label}: client page fits`, await noHScroll());
       await shot("client");
+
+      // Packages: an extension request and a pay-at-the-desk order wait at the top.
+      const extReq = await call(await signIn("zoe@client.test"), "POST", `/client-packages/${sold.id}/extension-requests`, { days: 14, reason: `Knee injury, physio says two weeks (${label})` });
+      const buyer = { first: "Pat", last: label === "desk" ? "Desk" : "Phone", email: `pat-${label}@client.test` };
+      const buyerToken = await signIn(buyer.email);
+      await call(buyerToken, "POST", "/join", { firstName: buyer.first, lastName: buyer.last, phone: "+6591234569" });
+      const deskOrder = await call(buyerToken, "POST", "/checkout", { planId: pack.id, payWith: "desk" });
+      const buyerName = `${buyer.first} ${buyer.last}`;
+      ok(`${label}: setup: Zoe asks for an extension, ${buyerName} orders to pay at the desk`, extReq.request?.status === "pending" && deskOrder.order?.status === "pending", JSON.stringify([extReq, deskOrder]).slice(0, 300));
+      if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+      await p.locator(".navitem", { hasText: "Packages" }).click();
+      await p.getByRole("heading", { name: "Packages", level: 1 }).waitFor();
+      const packCard = p.getByRole("article", { name: "5-class pack" });
+      await packCard.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Packages lists what's sold, with terms and who's using it`, /5 classes/.test(await packCard.innerText()) && /clients? (is|are) using it/.test(await packCard.innerText()) && (await p.getByRole("article", { name: "Unlimited monthly" }).count()) === 1);
+      const extCard = p.getByRole("region", { name: "Extension requests" });
+      ok(`${label}: Zoe's extension request waits at the top`, /Zoe Lee asks for 14 more days on 5-class pack/.test(await extCard.innerText().catch(() => "")));
+      await extCard.locator(".reqrow", { hasText: `(${label})` }).getByRole("button", { name: "Approve…" }).click();
+      await dialog.getByLabel("Days to add").waitFor();
+      await dialog.getByRole("button", { name: "Approve" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: extension approved`, /Extended Zoe Lee's 5-class pack by 14 days/.test(await p.locator(".toast").innerText().catch(() => "")));
+      const ordCard = p.getByRole("region", { name: "Orders to confirm" });
+      await ordCard.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: ${buyerName}'s desk order waits to be confirmed`, (await ordCard.innerText().catch(() => "")).includes(`${buyerName} · 5-class pack`));
+      await ordCard.locator(".reqrow", { hasText: buyerName }).first().getByRole("button", { name: "Mark paid…" }).click();
+      await dialog.getByLabel("How they paid").selectOption("cash");
+      await dialog.getByRole("button", { name: "Mark paid" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      { const buyerId = (await call(owner, "GET", "/clients")).find((c) => c.email === buyer.email)?.id;
+        ok(`${label}: marked paid: the pack is on ${buyerName}'s account`, (await p.locator(".toast").innerText().catch(() => "")).includes(`Paid. 5-class pack is on ${buyerName}'s account`) && (await call(owner, "GET", `/clients/${buyerId}/packages`)).some?.((x) => x.name === "5-class pack")); }
+
+      // A new package type, then edit, copy, archive, restore and delete.
+      const intro = `Intro 3-pack ${label}`;
+      await p.getByRole("button", { name: "New package type" }).click();
+      await dialog.getByLabel("Package name").fill(intro);
+      await dialog.getByLabel("Price").fill("45");
+      await dialog.getByLabel("Number of classes", { exact: true }).fill("3");
+      await dialog.getByLabel("How many").fill("1");
+      await dialog.getByRole("radio", { name: /At the first booking/ }).check();
+      ok(`${label}: the form shows what clients will see`, /3 classes/.test(await dialog.getByLabel("What clients see").innerText()) && /first class/i.test(await dialog.getByLabel("What clients see").innerText()), await dialog.getByLabel("What clients see").innerText());
+      if (label === "desk") await shot("package-form");
+      await dialog.getByRole("button", { name: "Create package type" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const introCard = p.getByRole("article", { name: intro, exact: true });
+      await introCard.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: package type created and on sale`, /ready to sell/.test(await p.locator(".toast").innerText().catch(() => "")) && /On sale/.test(await introCard.innerText().catch(() => "")) && /45\.00/.test(await introCard.innerText().catch(() => "")));
+      await introCard.getByRole("button", { name: "Edit" }).click();
+      await dialog.getByLabel("Price").fill("50");
+      ok(`${label}: Edit keeps what can't change once sold`, await dialog.getByRole("radio", { name: /Recurring/ }).isDisabled());
+      await dialog.getByRole("button", { name: "Save changes" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await introCard.getByText(/50\.00/).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: price changed for new sales`, /50\.00/.test(await introCard.innerText().catch(() => "")) && /Saved for new sales/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await introCard.getByRole("button", { name: "Copy" }).click();
+      ok(`${label}: Copy starts from its settings`, (await dialog.getByLabel("Package name").inputValue()) === `${intro} (copy)` && (await dialog.getByLabel("Number of classes", { exact: true }).inputValue()) === "3");
+      await dialog.getByRole("button", { name: "Create package type" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const copyCard = p.getByRole("article", { name: `${intro} (copy)`, exact: true });
+      await copyCard.waitFor({ timeout: 5000 }).catch(() => {});
+      await copyCard.getByRole("button", { name: "Archive" }).click();
+      await copyCard.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await p.getByRole("button", { name: /^Archived \(/ }).click();
+      await copyCard.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: archived, and listed under Archived`, /Archived/.test(await copyCard.innerText().catch(() => "")));
+      await copyCard.getByRole("button", { name: "Restore" }).click();
+      await copyCard.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await p.getByRole("button", { name: "Current" }).click();
+      await copyCard.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: restored`, (await copyCard.count()) === 1);
+      await copyCard.getByRole("button", { name: "Delete" }).click();
+      await dialog.getByLabel("Type the package's name to confirm").fill(`${intro} (copy)`);
+      await dialog.getByRole("button", { name: "Delete permanently" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await copyCard.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: deleted after typing its name`, (await copyCard.count()) === 0 && /is deleted/.test(await p.locator(".toast").innerText().catch(() => "")));
+
+      // Categories: add one and put the new package in it.
+      const catName = `Intro offers ${label}`;
+      await p.getByRole("button", { name: "Categories", exact: true }).click();
+      await dialog.getByLabel("New category name").fill(catName);
+      await dialog.getByRole("button", { name: "Add category" }).click();
+      await dialog.getByRole("region", { name: catName }).waitFor({ timeout: 5000 }).catch(() => {});
+      // New packages go in the first category if there is one, so it may already be in another.
+      { const add = dialog.getByLabel(`Add a package to ${catName}`);
+        await add.selectOption((await add.locator("option", { hasText: `${intro} (now in` }).first().getAttribute("value")) ?? ""); }
+      await dialog.getByRole("list", { name: `Packages in ${catName}` }).getByText(intro).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: category added with the package in it`, (await dialog.getByRole("list", { name: `Packages in ${catName}` }).innerText().catch(() => "")).includes(intro));
+      if (label === "desk") await shot("package-categories");
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await p.getByRole("region", { name: catName }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Packages groups it under the new category`, (await p.getByRole("region", { name: catName }).getByRole("article", { name: intro, exact: true }).count()) === 1);
+      ok(`${label}: Packages fits`, await noHScroll());
+      await shot("packages");
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);

@@ -3,7 +3,7 @@ id: packages
 title: Packages and memberships
 category: Clients & packages
 summary: Class packs and memberships: setting them up, when they start, and booking ahead.
-keywords: package, class pack, credits, membership, unlimited, subscription, expiry, validity, sharing, weekly limit, start date, book ahead
+keywords: package, class pack, credits, membership, unlimited, subscription, expiry, validity, sharing, weekly limit, start date, book ahead, archive, copy, delete package, categories, pay at desk, order
 ---
 Set up what you sell under **Packages**: class packs or unlimited memberships, the price, how long they last, which classes they cover, sharing and weekly limits.
 
@@ -12,6 +12,19 @@ Set up what you sell under **Packages**: class packs or unlimited memberships, t
 **Selling a package copies its terms,** so changing a package later never changes ones already sold.
 
 **Each booking uses the package that runs out soonest,** so clients don't waste classes.
+
+## Changing what you sell
+
+Each package type on **Packages** shows its terms, how many clients are using it and when it last sold.
+
+- **Edit** changes it. Choose whether the change applies to **new sales only**, **existing packages only** or **both**. Price only ever affects new sales, and you're asked first if clients' packages would change. Once set up, a package type stays one-time or recurring, a class pack or unlimited, with the same countdown start and sharing; **Copy** it to set up a different one.
+- **Copy** starts a new package type from one you already sell.
+- **Archive** takes it off sale and out of the way. Clients who have it keep using it, and **Restore** brings it back. A package type no one's using that hasn't sold for six months suggests archiving.
+- **Delete** removes it and every package sold from it, for good. You type its name to confirm.
+
+**Categories** are the groups on the buying page. Add, rename, describe and reorder them, and choose which packages are in each and in what order. A new package type goes in the first category unless you choose another.
+
+**Orders to confirm:** clients who choose to pay at the desk show at the top of **Packages**. **Mark paid** (and how they paid) adds the package to their account and emails a receipt; **Cancel order** if they don't go ahead.
 
 ## When a pack starts
 
