@@ -34,6 +34,7 @@ import {
   usualDuration,
 } from "../checks/session-checks.js";
 import { notify } from "../notifications/outbox.js";
+import { closeOpenRequest, openCoverRequest, syncCoverRecord } from "../substitutes/records.js";
 import { closureCovering, closuresFor } from "../closures/days.js";
 import { closeWaitlist, fillOpenSpots } from "../waitlist/engine.js";
 import {
@@ -435,6 +436,23 @@ async function applyChanges(
     coverFor = opts.asCover ? (s.coverForInstructorId ?? s.instructorId) : null;
     if (instructorId === s.coverForInstructorId) coverFor = null; // back with the usual instructor
   }
+  // Cover is kept in step with the class (see substitutes/records.ts), so say what a change does to it.
+  const openRequest = instructorId !== s.instructorId ? await openCoverRequest(tx, s.id) : null;
+  if (instructorId !== s.instructorId) {
+    const name = async (id: string | null) => (id ? await userName(tx, id) : "no one");
+    if (s.coverForInstructorId && !coverFor && instructorId !== s.coverForInstructorId) {
+      flags.confirm({ code: "cover_replaced", ...ref, message: `${await name(s.instructorId)} is covering this class for ${await name(s.coverForInstructorId)}. This ends the cover, and ${await name(instructorId)} teaches it instead.` });
+    }
+    if (openRequest) {
+      flags.confirm({
+        code: "cover_request_closed",
+        ...ref,
+        message: coverFor
+          ? `Cover was being arranged for this class. ${await name(instructorId)} covers it now, so the request is closed and anyone else asked is told it's sorted.`
+          : "Cover was being arranged for this class. This cancels the request, and anyone asked is told it's no longer needed.",
+      });
+    }
+  }
   if (changes.capacity !== undefined || changes.roomId !== undefined) checkCapacity(flags, { ...ref, capacity, room });
 
   // ClassPass: on with a sensible number of spots; warn if fewer than already booked through ClassPass.
@@ -486,6 +504,10 @@ async function applyChanges(
     .where(eq(classSessions.id, s.id))
     .returning();
   await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "session.updated", entityType: "session", entityId: s.id, details: { changes } });
+  if (instructorId !== s.instructorId || coverFor !== s.coverForInstructorId) {
+    const keepId = openRequest ? await closeOpenRequest(tx, openRequest, updated!, now) : undefined;
+    await syncCoverRecord(tx, auth, updated!, now, keepId);
+  }
 
   // --- Tell the people affected ------------------------------------------
   const info = await describeSession(tx, updated!);

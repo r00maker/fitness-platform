@@ -6,7 +6,7 @@ import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
-import { ArrangeCover, AskForCover, AssignCover } from "../components/Cover";
+import { ArrangeCover, AskForCover, AssignCover, EndCover } from "../components/Cover";
 import { AddClient, CancelBooking, MoveBooking, RefundBooking, canRefund, loadRules, type Booked, type Rules } from "../components/Bookings";
 
 type Attendance = "unmarked" | "present" | "no_show";
@@ -40,7 +40,7 @@ export function ClassPage() {
   const [toast, say] = useToast();
   const confirm = useConfirm();
   const dup = useConfirm();
-  const [editing, setEditing] = useState<"edit" | "cancel" | "cover" | "assign" | null>(null);
+  const [editing, setEditing] = useState<"edit" | "cancel" | "cover" | "assign" | "change" | "end" | null>(null);
   // Booking for clients: which dialog is open, and for whom.
   const [act, setAct] = useState<{ kind: "add" } | { kind: "move" | "cancel" | "refund"; r: RosterRow } | null>(null);
   const [rules, setRules] = useState<Rules | null>(null);
@@ -63,6 +63,8 @@ export function ClassPage() {
   const shown = roster.filter((r) => !q.trim() || name(r).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => name(a).localeCompare(name(b)));
   const cancelled = c.status === "cancelled";
   const ownClass = studio?.role === "instructor" && !!userId && c.instructor?.id === userId;
+  /** Who is covering this class, and for whom (changed or ended from here until it starts). */
+  const covering = c.instructor && c.cover?.forInstructor ? { name: c.instructor.name, forName: c.cover.forInstructor.name } : undefined;
   const ended = now >= Date.parse(c.endsAt);
   const canBook = canEdit && !cancelled;
   const doneAct = (msg: string) => { setAct(null); say(msg); void load(); };
@@ -96,7 +98,11 @@ export function ClassPage() {
         <div className="row actions" role="group" aria-label="Class actions">
           <button type="button" className="btn" onClick={() => setEditing("edit")}>Edit</button>
           <button type="button" className="btn" disabled={dup.busy} onClick={() => { const d = addDays(c.localDate, 7); void dup.run((ack) => api("POST", `/sessions/${c.id}/duplicate`, { dates: [d], acknowledge: ack }), () => say(`Copied to ${shortDay(d)} at ${clock(c.localTime)}.`)); }}>Duplicate to next week</button>
-          {!started && !c.coverRequest && <button type="button" className="btn" onClick={() => setEditing("cover")}>Arrange cover</button>}
+          {!started && covering && <>
+            <button type="button" className="btn" onClick={() => setEditing("change")}>Change cover</button>
+            <button type="button" className="btn" onClick={() => setEditing("end")}>End cover</button>
+          </>}
+          {!started && !covering && !c.coverRequest && <button type="button" className="btn" onClick={() => setEditing("cover")}>Arrange cover</button>}
           <button type="button" className="btn danger" onClick={() => setEditing("cancel")}>Cancel class</button>
         </div>
       )}
@@ -116,6 +122,8 @@ export function ClassPage() {
       {editing === "cover" && (canEdit
         ? <ArrangeCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />
         : <AskForCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />)}
+      {editing === "change" && covering && <AssignCover c={c} covering={covering} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
+      {editing === "end" && covering && <EndCover c={c} covering={covering} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
       {editing === "assign" && <AssignCover c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}
       {editing === "edit" && <ClassForm existing={c} onClose={() => setEditing(null)} onDone={(r) => { setEditing(null); say(r.message); void load(); }} />}
       {editing === "cancel" && <CancelClass c={c} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); void load(); }} />}

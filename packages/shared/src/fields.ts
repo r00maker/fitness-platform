@@ -259,6 +259,8 @@ export const FLAG_TITLES: Record<FlagCode, string> = {
   period_not_over: "Pay period hasn't finished",
   existing_packages_affected: "Clients' packages will change",
   packages_would_expire: "Some packages would expire",
+  cover_replaced: "This ends the cover",
+  cover_request_closed: "Cover was being arranged",
 };
 
 /** Friendly wording for option values shown in dropdowns and badges. */

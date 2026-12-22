@@ -142,6 +142,12 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
   const dates = useMemo(() => (repeating ? repeatDates(date, every, repDays, end, count, until) : []), [repeating, date, every, repDays.join(), end, count, until]); // eslint-disable-line react-hooks/exhaustive-deps
   const usual = existing?.coverForInstructorId ?? existing?.instructorId ?? null;
   const canCover = !!existing && !!instr && instr !== usual;
+  // Cover for upcoming classes is arranged, changed and ended from the class page (Arrange, Change
+  // and End cover), so Edit only changes who usually teaches. For a class that's started, Edit can
+  // still mark who actually taught as cover, for pay.
+  const startedAlready = !!existing && Date.now() >= Date.parse(existing.startsAt);
+  const coveredNow = !!existing?.coverForInstructorId && !startedAlready;
+  const nameOf = (id: string | null) => { const p = people.find((x) => x.id === id); return p ? `${p.firstName} ${p.lastName}`.trim() : "the usual instructor"; };
   const noun = appt ? "appointment" : "class";
   const lengths = [...new Set([...LENGTHS, len, ...(types?.find((t) => t.id === typeId)?.defaultDurationMinutes ? [types.find((t) => t.id === typeId)!.defaultDurationMinutes!] : [])])].sort((a, b) => a - b);
 
@@ -232,12 +238,17 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
           ) : (
             <div className="fld"><span>Ends</span><span className="ro">{clock(toHm(toMin(start) + len))} <span className="hint">· {lengthText(len)} from the template</span></span></div>
           )}
-          <label className="fld">Instructor
-            <select aria-label="Instructor" value={instr} onChange={(e) => { setInstr(e.target.value); if (!e.target.value || e.target.value === usual) setAsCover(false); }}>
-              <option value="">TBC</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`.trim()}</option>)}
-            </select>
-          </label>
+          {coveredNow ? (
+            <div className="fld"><span>Instructor</span><span className="ro">{nameOf(instr)} <span className="hint">· covering for {nameOf(usual)}. Change or end cover on the class page.</span></span></div>
+          ) : (
+            <label className="fld">Instructor
+              <select aria-label="Instructor" value={instr} onChange={(e) => { setInstr(e.target.value); if (!e.target.value || e.target.value === usual) setAsCover(false); }}>
+                <option value="">TBC</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`.trim()}</option>)}
+              </select>
+              {existing && !startedAlready && instr !== (existing.instructorId ?? "") && <span className="hint">This changes who teaches it. For a one-off swap, use Arrange cover on the class page instead.</span>}
+            </label>
+          )}
           <label className="fld">Room
             <select aria-label="Room" value={place} onChange={(e) => setPlace(e.target.value)}>
               {locs.map((l) => (
@@ -248,7 +259,7 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
               ))}
             </select>
           </label>
-          {existing && (
+          {existing && startedAlready && (
             <label className="check full">
               <input type="checkbox" checked={asCover} disabled={!canCover} onChange={(e) => { setAsCover(e.target.checked); if (e.target.checked) setScope("this"); }} />
               {usual ? `Covering this class (substitute for ${(() => { const p = people.find((x) => x.id === usual); return p ? `${p.firstName} ${p.lastName}`.trim() : "the usual instructor"; })()})` : "Covering this class (substitute)"}

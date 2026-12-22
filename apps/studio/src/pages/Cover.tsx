@@ -5,7 +5,7 @@ import { clock } from "../lib/format";
 import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
 import { useConfirm } from "../components/Confirm";
-import { AssignCover, type CoverClass } from "../components/Cover";
+import { AssignCover, EndCover, type CoverClass } from "../components/Cover";
 
 interface Request {
   id: string; status: "open" | "awaiting_approval" | "filled" | "cancelled"; reason: string | null; requestedBy: string;
@@ -30,6 +30,8 @@ export function Cover() {
   const [mode, setMode] = useState<"automatic" | "manual" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [assign, setAssign] = useState<Request | null>(null);
+  const [change, setChange] = useState<Request | null>(null);
+  const [end, setEnd] = useState<Request | null>(null);
   const [toast, say] = useToast();
   const act = useConfirm();
   const load = useCallback(() => {
@@ -44,6 +46,7 @@ export function Cover() {
   if (!open) return <p className="loading">Loading…</p>;
 
   const mine = (r: Request) => r.requestedBy === userId;
+  const covers = (r: Request) => ({ name: r.filledByName ?? "The cover instructor", forName: r.originalInstructorName ?? "the usual instructor" });
   const card = (r: Request) => {
     const live = r.status === "open" || r.status === "awaiting_approval";
     const ownReq = !manager && mine(r);
@@ -73,6 +76,10 @@ export function Cover() {
             <button type="button" className="btn sm" disabled={act.busy} onClick={() => void act.run(() => api("POST", `/substitute-requests/${r.id}/decline`, {}), () => { say("Thanks for letting us know."); load(); })}>I can't</button>
           </>}
           {!manager && r.yourReply && live && <span className="muted">{r.yourReply === "accepted" ? "You said you can cover. An admin will confirm." : "You said you can't cover this one."}</span>}
+          {manager && r.status === "filled" && <>
+            <button type="button" className="btn sm" onClick={() => setChange(r)}>Change cover</button>
+            <button type="button" className="btn sm" onClick={() => setEnd(r)}>End cover</button>
+          </>}
           {live && (manager || mine(r)) && <button type="button" className="btn ghost sm" disabled={act.busy} onClick={() => void act.run(() => api("POST", `/substitute-requests/${r.id}/cancel`, {}), () => { say("Cover request cancelled. Everyone who was asked has been told."); load(); })}>Cancel request</button>}
           <Link className="btn ghost sm" to={`/classes/${r.session.sessionId}`}>Open class</Link>
         </div>
@@ -105,6 +112,8 @@ export function Cover() {
         {section("Your requests", [...open, ...filled].filter(mine), "You haven't asked for cover. Use “Ask for cover” on one of your classes. Your admin arranges who covers.")}
       </>}
       {assign && <AssignCover c={toClass(assign)} onClose={() => setAssign(null)} onDone={(m) => { setAssign(null); say(m); load(); }} />}
+      {change && <AssignCover c={toClass(change)} covering={covers(change)} onClose={() => setChange(null)} onDone={(m) => { setChange(null); say(m); load(); }} />}
+      {end && <EndCover c={toClass(end)} covering={covers(end)} onClose={() => setEnd(null)} onDone={(m) => { setEnd(null); say(m); load(); }} />}
       {toast}
     </>
   );

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."sub_request_status" ADD VALUE 'ended';

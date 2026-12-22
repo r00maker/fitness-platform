@@ -516,7 +516,7 @@ try {
       await dialog.getByRole("button", { name: "Send request" }).click();
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
       await p.getByRole("button", { name: "Assign cover" }).waitFor({ timeout: 5000 }).catch(() => {});
-      { const t = await p.locator(".toast").innerText().catch(() => ""), n = await p.getByRole("button", { name: "Assign cover" }).count(); ok(`${label}: cover request sent to Kai, and the class offers Assign cover`, /sent to Kai/.test(t) && n === 1, `${t} | ${n}`); }
+      { const t = await p.locator(".toast").innerText().catch(() => ""), n = await p.getByRole("button", { name: "Assign cover" }).count(); ok(`${label}: cover request sent to Kai, and the class offers Assign cover`, /sent to .*Kai/.test(t) && n === 1, `${t} | ${n}`); }
       await inApp("/cover");
       const arranged = p.getByRole("region", { name: "Needs attention" }).locator(".reqcard", { hasText: askDate }).filter({ hasText: "12:30pm" });
       await arranged.waitFor({ timeout: 5000 }).catch(() => {});
@@ -530,6 +530,41 @@ try {
       await coveredHere("12:30pm").waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: assigned from Cover requests`, (await coveredHere("12:30pm").count()) === 1);
       ok(`${label}: the one-step cover is listed as Covered too`, /Covered by Kai Wong/.test(await coveredHere("6:30pm").innerText().catch(() => "")));
+      // Change who covers, then end cover, from the class.
+      await inApp(`/classes/${arrangeClass.id}`);
+      await p.getByRole("button", { name: "Change cover" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a covered class offers Change cover and End cover, not Arrange cover`, (await p.getByRole("button", { name: "End cover" }).count()) === 1 && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 0);
+      await p.getByRole("button", { name: "Edit", exact: true }).click();
+      await dialog.getByText("covering for Ana Lim").waitFor({ timeout: 8000 }).catch(() => {});
+      { const a = await dialog.getByRole("combobox", { name: "Instructor" }).count(), t = await dialog.innerText(), b = await dialog.getByRole("checkbox", { name: /Covering this class/ }).count();
+        ok(`${label}: Edit shows who's covering, to change on the class page`, a === 0 && /Kai Wong\s*· covering for Ana Lim\. Change or end cover on the class page\./.test(t) && b === 0, `${a} ${b} ${t.replace(/\n/g, " / ").slice(0, 600)}`); }
+      await dialog.getByRole("button", { name: "Cancel" }).first().click();
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await p.getByRole("button", { name: "Change cover" }).click();
+      await dialog.getByRole("radio", { name: /Sam Lee/ }).waitFor();
+      ok(`${label}: Change cover offers others, not Kai or Ana`, (await dialog.getByRole("radio").count()) === 1);
+      await dialog.getByRole("radio", { name: /Sam Lee/ }).check();
+      if (label === "desk") await shot("change-cover");
+      await dialog.getByRole("button", { name: "Change cover" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".classhead", { hasText: "Sam Lee" }).waitFor({ timeout: 5000 }).catch(() => {});
+      { const t = await p.locator(".toast").innerText().catch(() => ""), h = await p.locator(".classhead").innerText(); ok(`${label}: Sam covers for Ana instead of Kai`, /Sam Lee is covering instead of Kai Wong/.test(t) && /With Sam Lee\s*Cover\s*for Ana Lim/i.test(h), `${t} | ${h}`); }
+      await inApp("/cover");
+      await coveredHere("6:30pm").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Covered says Sam now`, /Covered by Sam Lee/.test(await coveredHere("6:30pm").innerText().catch(() => "")));
+      await coveredHere("6:30pm").getByRole("button", { name: "End cover" }).click();
+      await dialog.waitFor();
+      ok(`${label}: End cover says Ana teaches again`, /Ana Lim teaches this class again, instead of Sam Lee/.test(await dialog.innerText()));
+      if (label === "desk") await shot("end-cover");
+      await dialog.getByRole("button", { name: "End cover" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await coveredHere("6:30pm").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: cover ended: it leaves Covered`, (await coveredHere("6:30pm").count()) === 0 && /Cover ended\. Ana Lim is teaching again/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await inApp(`/classes/${arrangeClass.id}`);
+      await p.locator(".classhead", { hasText: "Ana Lim" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Ana teaches it again, with Arrange cover back`, /With Ana Lim$/m.test(await p.locator(".classhead").innerText()) && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 1);
       ok(`${label}: Cover requests fits`, await noHScroll());
       await signOut();
 
