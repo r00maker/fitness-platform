@@ -220,7 +220,7 @@ function SellPackage({ c, onClose, onDone }: DialogProps) {
         <label className="fld">Package
           <select value={planId} onChange={(e) => setPlanId(e.target.value)}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} · {p.price}</option>)}</select>
         </label>
-        {plan && <span className="hint">{plan.terms}</span>}
+        {plan && <span className="hint">{([] as string[]).concat(plan.terms).join(" · ")}</span>}
         <label className="fld">How they paid
           <select value={method} onChange={(e) => setMethod(e.target.value)}>{PAY_METHODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
         </label>

@@ -60,3 +60,37 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" 
 
 /** Public, no sign-in. */
 export const pub = <T,>(path: string) => api<T>("GET", `/public${path}`, undefined, { auth: false });
+
+/** Upload a file (e.g. a package photo). The API checks its type and size. */
+export async function upload(file: File, purpose: string): Promise<{ id: string; url: string }> {
+  const headers: Record<string, string> = { "content-type": file.type || "application/octet-stream" };
+  const t = await tokenSource();
+  if (t) headers.authorization = `Bearer ${t}`;
+  if (studioId) headers["x-studio-id"] = studioId;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/v1/files?purpose=${encodeURIComponent(purpose)}`, { method: "POST", headers, body: file });
+  } catch {
+    throw new ApiError(0, "offline", "We couldn't reach the studio's system. Check your connection and try again.");
+  }
+  const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const e = (json.error ?? {}) as { code?: string; message?: string };
+    throw new ApiError(res.status, e.code ?? "error", res.status === 415 ? "Photos need to be JPG, PNG or WebP." : (e.message ?? "That file didn't upload. Please try again."));
+  }
+  return json as { id: string; url: string };
+}
+
+/**
+ * A private file (a package photo, a client's attachment) as a local address the page can show or
+ * open: files need the sign-in token, so they can't be linked to directly.
+ */
+export async function fileUrl(path: string): Promise<string> {
+  const headers: Record<string, string> = {};
+  const t = await tokenSource();
+  if (t) headers.authorization = `Bearer ${t}`;
+  if (studioId) headers["x-studio-id"] = studioId;
+  const res = await fetch(`${API_URL}${path}`, { headers });
+  if (!res.ok) throw new ApiError(res.status, "file", "That file couldn't be opened.");
+  return URL.createObjectURL(await res.blob());
+}
