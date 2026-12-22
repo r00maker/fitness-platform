@@ -64,8 +64,12 @@ id: class-types
 title: Class types and templates
 category: Setup
 summary: The kinds of classes and appointments you run, and saved class details.
-keywords: class types, appointments, private sessions, templates, class template, categories of class
+keywords: class types, appointments, private sessions, templates, class template, categories of class, colour, color, teaching list, who teaches, usual length
 ---
-**Setup, Class types** lists your group **Classes** and private **Appointments** separately, each with its own **+ New** button. Appointments show which packages cover them.
+**Setup, Class types** lists your group **Classes** and private **Appointments** separately, each with its own **+ New** button. Each shows its calendar colour, usual length, who teaches it and how many are on this week. Classes show their templates; appointments show which packages cover them.
 
-**Setup, Templates** holds saved class details, to fill in new classes quickly. Deleting a template doesn't change classes already made from it; it just can't be used for new ones.
+- **Edit** changes the name, kind, colour or usual length. Pick a colour, or type your own (it has to be dark enough for white text on the calendar). Turning a class into an appointment stops its upcoming classes taking ClassPass.
+- **Delete** isn't possible while it's on the calendar: cancel those classes or change them to another type first. Otherwise you're told what happens (its templates go too, and packages that only cover it come off sale) and you confirm. Past classes keep their name and colour.
+- **Edit teaching lists** chooses who teaches and covers each one. Cover requests go to these instructors first. With no one ticked, anyone who teaches can be asked.
+
+**Setup, Templates** holds saved class details: the class, length, usual start, room, instructor, spots, waitlist, ClassPass and automatic cancelling. Pick one when adding a class and it's all filled in. A new template takes the class's usual length. Click a template to change it. Deleting a template asks first; classes already made from it keep their details, and it just can't be used for new ones.

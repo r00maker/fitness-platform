@@ -8,6 +8,8 @@ import { ClassPage } from "./pages/ClassPage";
 import { Clients } from "./pages/Clients";
 import { Packages } from "./pages/Packages";
 import { Sales } from "./pages/Sales";
+import { ClassTypes } from "./pages/ClassTypes";
+import { Templates } from "./pages/Templates";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 
@@ -29,6 +31,8 @@ function Gate() {
         {manager && <Route path="/clients/:id" element={<ClientPage />} />}
         {manager && <Route path="/packages" element={<Packages />} />}
         {manager && <Route path="/sales" element={<Sales />} />}
+        {manager && <Route path="/class-types" element={<ClassTypes />} />}
+        {manager && <Route path="/templates" element={<Templates />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
