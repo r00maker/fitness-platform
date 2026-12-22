@@ -10,6 +10,8 @@ import { Packages } from "./pages/Packages";
 import { Sales } from "./pages/Sales";
 import { ClassTypes } from "./pages/ClassTypes";
 import { Templates } from "./pages/Templates";
+import { Rooms } from "./pages/Rooms";
+import { StudioRules } from "./pages/StudioRules";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 
@@ -33,6 +35,8 @@ function Gate() {
         {manager && <Route path="/sales" element={<Sales />} />}
         {manager && <Route path="/class-types" element={<ClassTypes />} />}
         {manager && <Route path="/templates" element={<Templates />} />}
+        {manager && <Route path="/locations" element={<Rooms />} />}
+        {manager && <Route path="/rules" element={<StudioRules />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

@@ -594,6 +594,7 @@ try {
       await p.getByRole("button", { name: /^Not paid yet/ }).click();
       const samRow = p.getByRole("row", { name: new RegExp(`Sam ${payer.last}$`) });
       await p.waitForFunction(() => document.querySelectorAll("tbody tr.click").length === 1, null, { timeout: 8000 }).catch(() => {});
+      await samRow.first().getByText("Not paid yet").waitFor({ timeout: 5000 }).catch(() => {});
       ok(`${label}: Not paid yet lists Sam's order`, (await p.locator("tbody tr.click").count()) === 1 && /Not paid yet/.test(await samRow.first().innerText().catch(() => "")));
       await samRow.first().click();
       await dialog.getByRole("button", { name: "Mark as paid…" }).click();
@@ -707,6 +708,77 @@ try {
       { const id = (await call(owner, "GET", "/class-types")).find((x) => x.name === barre)?.id;
         const gone = id ? await call(owner, "DELETE", `/class-types/${id}`, { acknowledge: ["delete_class_type"] }) : null;
         ok(`${label}: tidy up: ${barre} removed`, gone?.deleted === barre, JSON.stringify(gone)); }
+
+      // Locations & rooms: a room with named spots, changed to a plain one, then removed (its classes move).
+      await nav("Locations & rooms");
+      await p.getByRole("heading", { name: "Locations & rooms", level: 1 }).waitFor();
+      const keppel = p.getByRole("region", { name: "Keppel Bay" });
+      ok(`${label}: Locations & rooms lists each location with its time zone`, /Singapore time \(UTC\+8\)/.test(await keppel.innerText().catch(() => "")));
+      const reformerRoom = `Reformer room ${label}`, matRoom = `Mat room ${label}`;
+      await keppel.getByRole("button", { name: "+ Add room" }).click();
+      await dialog.getByLabel("Name").fill(reformerRoom);
+      await dialog.getByRole("checkbox", { name: /Clients choose a spot/ }).check();
+      await dialog.getByLabel("Spot name", { exact: true }).fill("Reformer");
+      await dialog.getByLabel("Number of spots").fill("6");
+      await dialog.getByRole("button", { name: "Number them" }).click();
+      await dialog.getByLabel("Spots per row").fill("3");
+      ok(`${label}: the room's layout shows as clients will see it`, (await dialog.getByLabel("Room layout").locator(".spot").count()) === 6 && /Reformer 6/.test(await dialog.getByLabel("Room layout").innerText()));
+      if (label === "desk") await shot("room-editor");
+      await dialog.getByRole("button", { name: "Add room" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const rRow = keppel.getByRole("row", { name: reformerRoom });
+      await rRow.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: room with named spots added`, /6 spots · Reformer 1 to Reformer 6/.test(await rRow.innerText().catch(() => "")) && (await rRow.locator("td.num").first().innerText().catch(() => "")).trim() === "6");
+      await rRow.getByRole("button", { name: "Edit" }).click();
+      await dialog.getByRole("checkbox", { name: /Clients choose a spot/ }).uncheck();
+      await dialog.getByLabel("Holds (people)").fill("10");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await rRow.getByText("No named spots").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: room changed to hold 10 with no named spots`, /No named spots/.test(await rRow.innerText().catch(() => "")) && (await rRow.locator("td.num").first().innerText().catch(() => "")).trim() === "10");
+      await keppel.getByRole("button", { name: "+ Add room" }).click();
+      await dialog.getByLabel("Name").fill(matRoom);
+      await dialog.getByLabel("Holds (people)").fill("8");
+      await dialog.getByRole("button", { name: "Add room" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await keppel.getByRole("row", { name: matRoom }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Locations & rooms fits`, await noHScroll());
+      if (label === "desk") await shot("rooms");
+      await rRow.getByRole("button", { name: "Remove" }).click();
+      ok(`${label}: removing offers to move its classes to another room here`, (await dialog.getByLabel("Move its upcoming classes to").inputValue()) !== "" && /Mat room/.test(await dialog.getByLabel("Move its upcoming classes to").innerText()));
+      await dialog.getByRole("button", { name: "Remove room" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await rRow.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: room removed`, (await rRow.count()) === 0 && /removed/.test(await p.locator(".toast").innerText().catch(() => "")));
+      // Tidy up: the remaining room would otherwise be the default in later class forms.
+      { const r = (await call(owner, "GET", "/rooms")).find((x) => x.name === matRoom);
+        const gone = r ? await call(owner, "POST", `/rooms/${r.id}/remove`, { acknowledge: ["room_has_classes"] }) : null;
+        ok(`${label}: tidy up: ${matRoom} removed`, gone?.removed === matRoom, JSON.stringify(gone)); }
+
+      // Studio rules: search, change one and save; a fee with no amount is refused by the setting.
+      const holdBefore = (await call(owner, "GET", "/settings")).waitlistHoldMinutes;
+      await nav("Studio rules");
+      await p.getByRole("heading", { name: "Studio rules", level: 1 }).waitFor();
+      await p.getByLabel("Search studio rules").fill("waitlist");
+      ok(`${label}: searching narrows the rules`, (await p.getByRole("region", { name: "Waitlist" }).count()) === 1 && (await p.getByRole("region", { name: "Booking" }).count()) === 0);
+      await p.getByLabel("Search studio rules").fill("");
+      const newHold = holdBefore === 10 ? "20" : "10";
+      await p.getByLabel("Hold time").selectOption(newHold);
+      ok(`${label}: it says what's not saved yet`, /1 change not saved yet/.test(await p.getByRole("form", { name: "Studio rules" }).innerText()));
+      await p.getByRole("button", { name: "Save studio rules" }).click();
+      await p.locator(".toast", { hasText: "Studio rules saved" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: studio rules saved`, (await call(owner, "GET", "/settings")).waitlistHoldMinutes === Number(newHold));
+      await p.getByLabel("No-show fee", { exact: true }).check();
+      await p.getByLabel("No-show fee amount").fill("0");
+      await p.getByRole("button", { name: "Save studio rules" }).click();
+      await p.getByText("Set the fee amount, or switch the fee off.").first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a fee with no amount is refused, by the setting`, (await p.getByRole("region", { name: "Cancellations and fees" }).getByText("Set the fee amount, or switch the fee off.").count()) === 1);
+      if (label === "desk") await shot("studio-rules");
+      await p.getByRole("button", { name: "Undo changes" }).click();
+      ok(`${label}: Studio rules fits`, await noHScroll());
+      await call(owner, "PATCH", "/settings", { waitlistHoldMinutes: holdBefore });
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
