@@ -38,7 +38,8 @@ const [mat] = await db.insert(S.classTypes).values({ orgId: org!.id, name: "Mat 
 // Classes for the next 7 days at 07:00, 12:30 and 18:30 Singapore time (UTC+8).
 for (let d = 0; d < 7; d++) {
   for (const [h, m, type, loc, cap] of [[7, 0, reformer, tp, 8], [12, 30, mat, hv, 3], [18, 30, reformer, tp, 10]] as const) {
-    const day = new Date(Date.now() + d * 86_400_000);
+    // The Singapore date (8 hours ahead of UTC), so the days line up with the studio's "today" at any hour.
+    const day = new Date(Date.now() + 8 * 3600_000 + d * 86_400_000);
     const starts = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), h - 8, m));
     if (starts.getTime() < Date.now() + 3600_000) continue;
     await db.insert(S.classSessions).values({ orgId: org!.id, classTypeId: type!.id, locationId: loc!.id, instructorId: ana!.id, startsAt: starts, endsAt: new Date(starts.getTime() + 50 * 60_000), capacity: cap });
@@ -46,7 +47,7 @@ for (let d = 0; d < 7; d++) {
 }
 // Yesterday's 9am class, with Ivy booked to pay at the studio (for Refund, which gives her a free class credit).
 {
-  const y = new Date(Date.now() - 86_400_000);
+  const y = new Date(Date.now() + 8 * 3600_000 - 86_400_000);
   const starts = new Date(Date.UTC(y.getUTCFullYear(), y.getUTCMonth(), y.getUTCDate(), 9 - 8, 0));
   const [past] = await db.insert(S.classSessions).values({ orgId: org!.id, classTypeId: mat!.id, locationId: tp!.id, instructorId: ana!.id, startsAt: starts, endsAt: new Date(starts.getTime() + 50 * 60_000), capacity: 6 }).returning();
   const [ivy] = await db.insert(S.users).values({ firstName: "Ivy", lastName: "Ong", email: "ivy@client.test" }).returning();

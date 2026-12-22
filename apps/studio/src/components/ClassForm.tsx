@@ -28,14 +28,14 @@ interface Template {
 }
 type AutoCancel = { hoursBefore: number; minBookings: number } | null;
 
-const LENGTHS = [30, 45, 50, 55, 60, 75, 90, 120];
-const AC_HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48];
+export const LENGTHS = [30, 45, 50, 55, 60, 75, 90, 120];
+export const AC_HOURS = [1, 2, 3, 4, 6, 8, 12, 24, 48];
 const DAYS: [number, string][] = [[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"], [7, "Sun"]];
 const iso = (d: string) => ((weekday(d) + 6) % 7) + 1;
 const pad = (n: number) => String(n).padStart(2, "0");
 const toMin = (hm: string) => { const [h, m] = hm.split(":").map(Number) as [number, number]; return h * 60 + m; };
 const toHm = (m: number) => `${pad(Math.floor((((m % 1440) + 1440) % 1440) / 60))}:${pad((((m % 1440) + 1440) % 1440) % 60)}`;
-const lengthText = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60} hour${m === 60 ? "" : "s"}`);
+export const lengthText = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60} hour${m === 60 ? "" : "s"}`);
 const minutesBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 60000);
 
 /** The dates a repeat gives (for the summary; the API makes the classes and skips closed days). */
@@ -51,7 +51,7 @@ function repeatDates(first: string, every: number, days: number[], end: "count" 
   return out;
 }
 
-function TimePick({ id, label, value, onChange }: { id: string; label: string; value: string; onChange(v: string): void }) {
+export function TimePick({ id, label, value, onChange }: { id: string; label: string; value: string; onChange(v: string): void }) {
   const [h, m] = value.split(":").map(Number) as [number, number];
   const hours = [...new Set([...Array.from({ length: 19 }, (_, i) => i + 5), h])].sort((a, b) => a - b);
   const mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b);
