@@ -33,6 +33,7 @@ const I = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   swap: <path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7" />,
   people: <><circle cx="9" cy="8.5" r="3.2" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19" /></>,
+  receipt: <><path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5z" /><path d="M9 8h6M9 11.5h6M9 15h4" /></>,
   pack: <><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" /><path d="M4 8.5 12 13l8-4.5M12 13v7" /></>,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
@@ -62,8 +63,11 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
     { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
     ...(studio.role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
-    ...(studio.role === "owner" || studio.role === "admin" ? [{ to: "/clients", label: "Clients", icon: "people" as const }] : []),
   ];
+  // As in the preview: Clients, Sales and Packages together, for owners and admins.
+  const sales = studio.role === "owner" || studio.role === "admin"
+    ? [{ to: "/clients", label: "Clients", icon: "people" as const }, { to: "/sales", label: "Sales", icon: "receipt" as const }, { to: "/packages", label: "Packages", icon: "pack" as const }]
+    : [];
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
@@ -83,17 +87,17 @@ export function Layout({ children }: { children: ReactNode }) {
           <h3>Day to day</h3>
           {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>)}
         </div>
-        {studio.role === "owner" || studio.role === "admin" ? (
+        {sales.length > 0 && (
           <div className="navgrp">
-            <h3>Studio</h3>
-            <NavLink to="/packages" className="navitem"><Icon name="pack" />Packages</NavLink>
+            <h3>Clients &amp; sales</h3>
+            {sales.map((n) => <NavLink key={n.to} to={n.to} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>)}
           </div>
-        ) : null}
+        )}
         <div className="navgrp">
           <h3>Help</h3>
           <button type="button" className="navitem" style={{ background: "none", textAlign: "left" }} onClick={() => void openHelp()} aria-label="Help centre (opens in a new tab)"><Icon name="book" />Help centre</button>
         </div>
-        <p className="muted" style={{ padding: "0 10px", fontSize: 12.5 }}>More pages are on their way: sales and setup.</p>
+        <p className="muted" style={{ padding: "0 10px", fontSize: 12.5 }}>More pages are on their way, starting with Setup.</p>
         <div className="sidefoot">
           {studios.length > 1 && (
             <label className="field" style={{ fontSize: 12 }}>Studio

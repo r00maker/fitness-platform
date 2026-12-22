@@ -6,7 +6,7 @@
 import type { FastifyInstance } from "fastify";
 import { and, desc, eq, gte, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
-import { INVOICE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, can, documentQuery, invoiceSettings as settingsSchema, markInvoicePaid, refundInvoice, schemas, transactionsQuery } from "@studio/shared";
+import { INVOICE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, can, documentQuery, samplePreview, invoiceSettings as settingsSchema, markInvoicePaid, refundInvoice, schemas, transactionsQuery } from "@studio/shared";
 import { z } from "zod";
 import type { DbOrTx } from "../../db/client.js";
 import { creditGrants, fees, files, giftCards, invoiceRefunds, invoiceSettings, invoices, orders, organizations, products } from "../../db/schema.js";
@@ -120,16 +120,23 @@ export async function refund(tx: DbOrTx, auth: AuthContext, id: string, input: R
 export async function salesRoutes(app: FastifyInstance) {
   const { db, config } = app;
 
-  /** Everything sold, newest first, with what's still to be paid and refunded. */
+  /** Everything sold, newest first, with the period's totals: taken in, refunded and still to collect. */
   app.get("/sales/transactions", async (req) => {
     requirePermission(req, "viewPayments");
     const q = parse(transactionsQuery, req.query);
     const org = await getOrg(db, req.auth.orgId);
     const zone = org.timezone;
     const day = (d: string, plus = 0) => DateTime.fromISO(d, { zone }).plus({ days: plus }).toJSDate();
+    // The totals describe the period (and what was sold), whatever status or search is picked.
+    const period = and(
+      eq(invoices.orgId, req.auth.orgId),
+      q.source !== "all" ? eq(invoices.source, q.source) : undefined,
+      q.from ? gte(invoices.issuedAt, day(q.from)) : undefined,
+      q.to ? lt(invoices.issuedAt, day(q.to, 1)) : undefined,
+    );
     const where = and(
       eq(invoices.orgId, req.auth.orgId),
-      q.status === "open" ? eq(invoices.status, "open") : q.status === "paid" ? inArray(invoices.status, ["paid", "partly_refunded"]) : q.status === "refunded" ? inArray(invoices.status, ["refunded", "partly_refunded"]) : undefined,
+      q.status === "open" ? eq(invoices.status, "open") : q.status === "paid" ? inArray(invoices.status, ["paid", "partly_refunded"]) : q.status === "refunded" ? inArray(invoices.status, ["refunded", "partly_refunded"]) : q.status === "void" ? eq(invoices.status, "void") : undefined,
       q.source !== "all" ? eq(invoices.source, q.source) : undefined,
       q.from ? gte(invoices.issuedAt, day(q.from)) : undefined,
       q.to ? lt(invoices.issuedAt, day(q.to, 1)) : undefined,
@@ -144,7 +151,7 @@ export async function salesRoutes(app: FastifyInstance) {
         openCount: sql<number>`count(*) filter (where ${invoices.status} = 'open')::int`,
       })
       .from(invoices)
-      .where(where);
+      .where(period);
     const m = (c: number) => money(c, org.currency);
     return {
       summary: { takenIn: m(t!.paid), refunded: m(t!.refunded), nett: m(t!.paid - t!.refunded), toCollect: m(t!.owed), unpaid: t!.openCount },
@@ -238,20 +245,30 @@ export async function salesRoutes(app: FastifyInstance) {
   app.get("/sales/settings/sample", async (req, reply) => {
     requirePermission(req, "viewPayments");
     const { kind } = parse(documentQuery, req.query);
-    const s = await settingsFor(db, req.auth.orgId);
-    const [org] = await db.select({ currency: organizations.currency }).from(organizations).where(eq(organizations.id, req.auth.orgId));
+    reply.header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store");
+    return sampleDocument(req.auth.orgId, req.auth.userId, kind, await settingsFor(db, req.auth.orgId));
+  });
+  /** The same, with design changes not saved yet (the Invoice design page's preview). */
+  app.post("/sales/settings/sample", async (req, reply) => {
+    requirePermission(req, "viewPayments");
+    const { kind, settings: draft } = parse(samplePreview, req.body ?? {});
+    const cur = await settingsFor(db, req.auth.orgId);
+    const s = { ...cur, ...draft, tax: { ...cur.tax, ...(draft.tax ?? {}) } };
+    reply.header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store");
+    return sampleDocument(req.auth.orgId, req.auth.userId, kind, s);
+  });
+  async function sampleDocument(orgId: string, userId: string, kind: "invoice" | "receipt", s: Awaited<ReturnType<typeof settingsFor>>) {
+    const [org] = await db.select({ currency: organizations.currency }).from(organizations).where(eq(organizations.id, orgId));
     const total = 28000, tax = s.tax.enabled ? Math.round((total * s.tax.ratePercent) / (100 + s.tax.ratePercent)) : 0;
     const sample = {
-      id: "00000000-0000-0000-0000-000000000000", orgId: req.auth.orgId, number: `${s.invoicePrefix}00001`, receiptNumber: `${s.receiptPrefix}00001`, clientId: req.auth.userId, status: "paid", source: "package",
+      id: "00000000-0000-0000-0000-000000000000", orgId, number: `${s.invoicePrefix}00001`, receiptNumber: `${s.receiptPrefix}00001`, clientId: userId, status: "paid", source: "package",
       orderId: null, clientPackageId: null, feeId: null, lines: [{ description: "10-class pack", detail: "Valid for 3 months from the first class", quantity: 1, unitCents: 28000, amountCents: 28000 }],
       subtotalCents: total, discountCents: 0, creditCents: 0, totalCents: total, taxCents: tax, taxLabel: s.tax.enabled ? `${s.tax.label} ${s.tax.ratePercent}%` : null, currency: org?.currency ?? "SGD",
       billTo: { name: "Chloe Ng", email: "chloe@example.com" }, seller: { businessName: s.businessName, address: s.address, registrationLabel: s.registrationLabel, registrationNumber: s.registrationNumber, email: s.email, phone: s.phone, website: s.website },
       issuedAt: new Date(), paidAt: new Date(), paymentMethod: "card", receiptSentAt: null, refundedCents: 0, voidedAt: null, createdBy: null, createdAt: new Date(),
     } satisfies Invoice;
-    const doc = await renderDocument(db, sample, kind, config.PUBLIC_API_URL, { sample: true });
-    reply.header("content-type", "text/html; charset=utf-8").header("cache-control", "no-store");
-    return doc.html;
-  });
+    return (await renderDocument(db, sample, kind, config.PUBLIC_API_URL, { sample: true, settings: s })).html;
+  }
 
   // --- Clients: their own purchases ---------------------------------------------------
   app.get("/me/purchases", async (req) => {

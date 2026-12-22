@@ -5,13 +5,15 @@ category: Money
 summary: Every sale gets an invoice and a receipt. Find, email, print and mark them as paid.
 keywords: sales, invoice, receipt, transactions, payment, paid, cash, paynow, bank transfer, print receipt, email receipt, gst, uen, invoice design
 ---
-Every sale (packages, membership renewals, gift cards, shop orders and fees) gets an invoice, and a receipt once it's paid. Owners and admins find them under **Money, Sales**.
+Every sale (packages, membership renewals, gift cards, shop orders and fees) gets an invoice, and a receipt once it's paid. Owners and admins find them under **Clients & sales, Sales**.
 
 ![Sales: what's been taken in, refunded and still to collect.](img/sales.webp "Open a sale to see its invoice or receipt.")
 
+**Transactions** shows what's been taken in, refunded and still to collect for the period you pick (whatever status you're looking at). Search by client or invoice number, choose what was sold (packages, renewals, gift cards, shop, fees) and the period, and filter by **Not paid yet**, **Paid**, **Refunded** or **Cancelled**.
+
 **Open a sale to:**
 
-- view or print its invoice or receipt;
+- view its invoice or receipt as the client gets it, and print it or save it as a PDF;
 - **Email receipt**;
 - **Mark as paid**, choosing how: card, cash, a QR payment such as PayNow, or bank transfer;
 - **Refund** it (see [Refunds and fees](#refunds-fees)).
@@ -33,10 +35,10 @@ Refunds are done by owners and admins only.
 
 **Refund money** (a package, gift card, shop order or fee):
 
-1. Go to **Money, Sales** and open the sale.
+1. Go to **Clients & sales, Sales** and open the sale.
 2. Choose **Refund**.
-3. Choose the amount, the reason, and whether it goes back the way they paid or as studio credit.
-4. Optionally cancel what was bought (for example the package) at the same time.
+3. Choose the amount (it starts at what's left to refund), the reason, and whether it goes back the way they paid or as studio credit (valid for a year, used automatically at checkout).
+4. Optionally undo what was bought at the same time: end the package, cancel the gift card (if none of it has been spent) or put shop items back in stock.
 
 Card refunds made through Skedoo go back through Stripe straight away. PayNow refunds can take a few days.
 

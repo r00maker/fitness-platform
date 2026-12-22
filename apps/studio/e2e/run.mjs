@@ -548,6 +548,81 @@ try {
       ok(`${label}: Packages groups it under the new category`, (await p.getByRole("region", { name: catName }).getByRole("article", { name: intro, exact: true }).count()) === 1);
       ok(`${label}: Packages fits`, await noHScroll());
       await shot("packages");
+
+      // Sales: find a sale, see its receipt, email it, refund part as credit; take a desk payment.
+      const payer = { email: `sam-${label}@client.test`, last: label === "desk" ? "Desk" : "Phone" };
+      const payerToken = await signIn(payer.email);
+      await call(payerToken, "POST", "/join", { firstName: "Sam", lastName: payer.last, phone: "+6591234570" });
+      const owed = await call(payerToken, "POST", "/checkout", { planId: pack.id, payWith: "desk" });
+      ok(`${label}: setup: Sam Lee orders to pay later`, owed.order?.status === "pending", JSON.stringify(owed).slice(0, 200));
+      if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+      await p.locator(".navitem", { hasText: "Sales" }).click();
+      await p.getByRole("heading", { name: "Sales", level: 1 }).waitFor();
+      await p.getByLabel("Totals").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Sales shows what's been taken in, refunded and still to collect`, /Taken in\s*SGD [1-9]/.test(await p.getByLabel("Totals").innerText().catch(() => "")) && /Still to collect/.test(await p.getByLabel("Totals").innerText().catch(() => "")));
+      await p.getByLabel("Search transactions").fill(buyerName);
+      const patRow = p.getByRole("row", { name: new RegExp(`Open .*, ${buyerName}$`) });
+      await p.waitForFunction(() => document.querySelectorAll("tbody tr.click").length === 1, null, { timeout: 8000 }).catch(() => {});
+      ok(`${label}: search finds ${buyerName}'s sale, paid in cash`, (await p.locator("tbody tr.click").count()) === 1 && /Paid/.test(await patRow.first().innerText().catch(() => "")) && /Cash/.test(await patRow.first().innerText().catch(() => "")), (await p.locator("tbody").innerText().catch(() => "")).slice(0, 400));
+      await patRow.first().click();
+      await dialog.getByText("receipt RCT-").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: the sale shows what, when and how it was paid`, /5-class pack/.test(await dialog.innerText()) && /Cash · receipt RCT-\d+/.test(await dialog.innerText()));
+      await dialog.getByRole("button", { name: "View receipt" }).click();
+      const receipt = p.frameLocator("iframe.docframe").locator("body");
+      await receipt.getByText(buyerName).first().waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the receipt shows as the client gets it`, /Receipt/.test(await receipt.innerText().catch(() => "")) && (await receipt.innerText().catch(() => "")).includes(buyerName));
+      if (label === "desk") await shot("receipt");
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.getByRole("button", { name: "Email receipt" }).click();
+      await p.locator(".toast", { hasText: "emailed" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: receipt emailed`, (await p.locator(".toast").innerText().catch(() => "")).includes(`emailed to ${buyer.email}`));
+      await dialog.getByRole("button", { name: "Refund…" }).click();
+      ok(`${label}: refund starts with the full amount`, (await dialog.getByLabel("Amount to refund").inputValue()) === "150.00");
+      await dialog.getByLabel("Amount to refund").fill("50");
+      await dialog.getByLabel("Reason").fill("Changed plans");
+      await dialog.getByRole("radio", { name: /As studio credit/ }).check();
+      await dialog.getByRole("checkbox", { name: /Also end the package/ }).uncheck();
+      if (label === "desk") await shot("refund");
+      await dialog.getByRole("button", { name: "Refund", exact: true }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await p.locator(".toast", { hasText: "Refunded" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: part refunded as studio credit`, /Refunded SGD 50\.00 as studio credit/.test(await p.locator(".toast").innerText().catch(() => "")) && /Partly refunded/.test(await dialog.innerText().catch(() => "")) && /SGD 50\.00 as studio credit/.test(await dialog.getByLabel("Refunds").innerText().catch(() => "")));
+      await p.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      // Take a payment at the desk.
+      await p.getByLabel("Search transactions").fill(`Sam ${payer.last}`);
+      await p.getByRole("button", { name: /^Not paid yet/ }).click();
+      const samRow = p.getByRole("row", { name: new RegExp(`Sam ${payer.last}$`) });
+      await p.waitForFunction(() => document.querySelectorAll("tbody tr.click").length === 1, null, { timeout: 8000 }).catch(() => {});
+      ok(`${label}: Not paid yet lists Sam's order`, (await p.locator("tbody tr.click").count()) === 1 && /Not paid yet/.test(await samRow.first().innerText().catch(() => "")));
+      await samRow.first().click();
+      await dialog.getByRole("button", { name: "Mark as paid…" }).click();
+      await dialog.getByLabel("How they paid").selectOption("card");
+      await dialog.getByRole("button", { name: "Mark as paid" }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await p.locator(".toast", { hasText: "is paid" }).waitFor({ timeout: 8000 }).catch(() => {});
+      { const samId = (await call(owner, "GET", "/clients")).find((c) => c.email === payer.email)?.id;
+        ok(`${label}: paid at the desk: the pack is on Sam's account`, /is paid \(card\)/.test(await p.locator(".toast").innerText().catch(() => "")) && /Paid/.test(await dialog.innerText().catch(() => "")) && (await call(owner, "GET", `/clients/${samId}/packages`)).some?.((x) => x.name === "5-class pack")); }
+      await p.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: Sales fits`, await noHScroll());
+      if (label === "desk") await shot("sales");
+      // Invoice design: the preview follows the form; too light a colour can't be saved.
+      await p.getByRole("button", { name: "Invoice design" }).click();
+      await p.getByLabel("Business name").waitFor();
+      const biz = `Harbour Pilates Pte Ltd ${label}`;
+      await p.getByLabel("Business name").fill(biz);
+      const sample = p.frameLocator("iframe.docframe").locator("body");
+      await sample.getByText(biz).first().waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the preview shows changes before they're saved`, (await sample.innerText().catch(() => "")).includes(biz) && /Not saved yet/.test(await p.getByLabel("Invoice design").innerText()));
+      await p.getByLabel("Accent colour code").fill("#EEEEEE");
+      ok(`${label}: too light a colour can't be saved`, /Pick a darker colour/.test(await p.getByLabel("Invoice design").innerText()) && await p.getByRole("button", { name: "Save", exact: true }).isDisabled());
+      await p.getByLabel("Accent colour code").fill("#0C6156");
+      if (label === "desk") await shot("invoice-design");
+      await p.getByRole("button", { name: "Save", exact: true }).click();
+      await p.locator(".toast", { hasText: "Saved" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: invoice design saved`, /Saved\. New invoices and receipts use this design/.test(await p.locator(".toast").innerText().catch(() => "")) && (await call(owner, "GET", "/sales/settings")).settings?.businessName === biz);
+      ok(`${label}: Invoice design fits`, await noHScroll());
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
