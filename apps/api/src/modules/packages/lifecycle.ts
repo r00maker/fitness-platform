@@ -10,7 +10,7 @@
 import { and, asc, count, desc, eq, inArray, isNull, max, ne, or, sql } from "drizzle-orm";
 import { DateTime } from "luxon";
 import { clientEvent } from "../marketing/events.js";
-import { ARCHIVE_SUGGEST_AFTER_DAYS, OPTION_LABELS, can, describePackage, type PlanEditScope } from "@studio/shared";
+import { ARCHIVE_SUGGEST_AFTER_DAYS, OPTION_LABELS, can, describePackage, schemas, type PlanEditScope } from "@studio/shared";
 import type { Db, DbOrTx } from "../../db/client.js";
 import {
   bookings,
@@ -38,7 +38,7 @@ import { notify } from "../notifications/outbox.js";
 import { issueInvoice } from "../sales/invoices.js";
 import { chargeRenewal } from "./payments.js";
 import { getOrg, staffIds, userName } from "../sessions/context.js";
-import { commitmentEnd, earlyCancelFee, expiryFrom, getPackage, heldFor, lastDay, orgZone, packageState, periodsLeftInTerm, presentPackages, renewalEnd, type Pkg } from "./service.js";
+import { commitmentEnd, earlyCancelFee, expiryFrom, plusDays, getPackage, heldFor, lastDay, orgZone, packageState, periodsLeftInTerm, presentPackages, renewalEnd, type Pkg } from "./service.js";
 import { fillOpenSpots } from "../waitlist/engine.js";
 import { assertFile } from "../files/routes.js";
 
@@ -585,7 +585,8 @@ export async function resumeRenewing(tx: DbOrTx, auth: AuthContext, id: string, 
 // ---------------------------------------------------------------------------
 type PlanChanges = Partial<{
   name: string; description: string | null; photoFileId: string | null; categoryId: string | null; priceCents: number; onSale: boolean;
-  credits: number; validityValue: number | null; validityUnit: "days" | "weeks" | "months" | null; activateWithinDays: number | null;
+  billing: "one_time" | "recurring"; kind: "credits" | "unlimited"; startsOn: "purchase" | "first_booking"; sharingMode: "pool" | "allocated" | null;
+  credits: number | null; validityValue: number | null; validityUnit: "days" | "weeks" | "months" | null; activateWithinDays: number | null;
   maxUsers: number; weeklyLimit: number | null; classTypeIds: string[]; rolloverCap: number | null; commitmentCycles: number | null;
   earlyCancelFeeMode: "none" | "flat" | "remaining"; earlyCancelFeeCents: number | null;
 }>;
@@ -621,6 +622,17 @@ export async function setCategoryPackages(tx: DbOrTx, auth: AuthContext, categor
   return { category: cat, moved: planIds.length, removed: leaving.length };
 }
 
+/**
+ * Changing a package type, for new sales, packages clients already have, or both.
+ *
+ * Every change is judged by what it does, in which direction, to whom (docs/STUDIO_APP.md lists the rules):
+ *  - Never sold: anything can change, with no warnings.
+ *  - New sales only, once sold: anything can change. Changing how it works (how it's paid, the type,
+ *    the countdown start, sharing) asks first, as one package type would then run two ways.
+ *  - Packages clients already have: changes that only give them more go ahead (and they're told);
+ *    changes that take something away ask first, saying exactly who's affected; changes with no fair
+ *    outcome (one-time to recurring, unlimited to a class pack, splitting a pool already shared) are refused.
+ */
 export async function updatePlan(tx: DbOrTx, auth: AuthContext, id: string, input: { changes: PlanChanges; applyTo: PlanEditScope; notifyClients: boolean }, flags: Flags, now = new Date()) {
   if (!isManager(auth)) throw forbidden();
   const org = await getOrg(tx, auth.orgId);
@@ -628,88 +640,272 @@ export async function updatePlan(tx: DbOrTx, auth: AuthContext, id: string, inpu
   const [plan] = await tx.select().from(packagePlans).where(and(eq(packagePlans.id, id), eq(packagePlans.orgId, auth.orgId))).for("update");
   if (!plan) throw notFound("package type");
   const c = input.changes;
-  if (c.credits !== undefined && plan.kind !== "credits") throw badRequest("unlimited", "Unlimited packages don't have a number of classes.");
-  if ((c.validityValue === null || c.validityUnit === null) && (plan.kind === "unlimited" || plan.billing === "recurring")) throw badRequest("needs_validity", "This package needs a validity period.");
-  if (c.activateWithinDays && plan.startsOn !== "first_booking") throw badRequest("activate", "Only needed when the countdown starts at the first booking.");
-  if ((c.rolloverCap || c.commitmentCycles) && plan.billing !== "recurring") throw badRequest("recurring_only", "That only applies to recurring packages.");
+  // The package type after the change, checked as a whole by the same rules as setting one up.
+  const after = { ...plan, ...c } as Plan;
+  const whole = schemas.packagePlan.safeParse(after);
+  if (!whole.success) throw badRequest("plan_rules", whole.error.issues[0]?.message ?? "Those settings don't fit together.");
 
-  const touchesExisting = input.applyTo !== "new";
+  const [{ n: timesSold } = { n: 0 }] = await tx.select({ n: count() }).from(clientPackages).where(eq(clientPackages.planId, plan.id));
+  const sold = timesSold > 0;
+  // Never sold: nothing to protect, so the package type simply changes, whatever the scope.
+  const applyTo: PlanEditScope = sold ? input.applyTo : "new";
+
+  // How it works: what a structural change means, in words.
+  const was = (k: "billing" | "kind" | "startsOn" | "sharingMode") => c[k] !== undefined && c[k] !== plan[k];
+  const shareable = (p: { maxUsers: number }) => p.maxUsers > 1;
+  const works: string[] = [];
+  if (was("billing")) works.push(after.billing === "recurring" ? "a membership that renews" : "a one-time package");
+  if (was("kind")) works.push(after.kind === "unlimited" ? "unlimited classes" : "a class pack");
+  if (was("startsOn")) works.push(after.startsOn === "first_booking" ? "counting down from the first booking" : "counting down from when it's bought");
+  if (shareable(plan) !== shareable(after)) works.push(shareable(after) ? "shareable" : "not shareable");
+  else if (shareable(after) && was("sharingMode") && after.kind === "credits") works.push(after.sharingMode === "allocated" ? "each person sharing it getting their own share" : "one shared pool");
+  if (sold && works.length && applyTo !== "both") {
+    flags.confirm({
+      code: "plan_runs_two_ways",
+      message:
+        applyTo === "new"
+          ? `Clients who already have ${plan.name} keep it as it is; new sales would be ${works.join(", ")}. The same package type would then run two ways, in Sales, reports and clients' history. You may prefer to set it up as a new package type.`
+          : `Packages clients have now would be ${works.join(", ")}, while new sales stay as they are. The same package type would then run two ways, in Sales, reports and clients' history.`,
+      suggestion: { newPackageType: true },
+    });
+  }
+
+  const touchesExisting = sold && applyTo !== "new";
   const existing = touchesExisting
     ? (await tx.select().from(clientPackages).where(and(eq(clientPackages.planId, plan.id), isNull(clientPackages.cancelledAt)))).filter((p) => ["active", "not_started"].includes(packageState(p, now)))
     : [];
+  const members = existing.length
+    ? await tx.select().from(clientPackageMembers).where(inArray(clientPackageMembers.packageId, existing.map((p) => p.id)))
+    : [];
+  const membersOf = (pid: string) => members.filter((m) => m.packageId === pid);
+
   const describeChange: string[] = [];
+  /** Something clients lose: these ask first. */
+  let takesAway = false;
   const updates = new Map<string, Partial<Pkg>>();
   let wouldExpire = 0;
   let shorter = 0;
-  if (touchesExisting) {
+
+  if (existing.length) {
+    // --- Changes with no fair outcome for packages already sold ---------------------------------------
+    if (was("billing") && after.billing === "recurring") {
+      throw badRequest("existing_one_time", `Clients who already have ${plan.name} paid once and didn't agree to be charged again, so their packages can't become a membership. Change it for new sales only, or sell them the membership.`);
+    }
+    if (was("kind") && after.kind === "credits") {
+      throw badRequest("existing_unlimited", `Clients bought unlimited classes, so there's no fair number of classes to give them instead. Change it for new sales only, or set it up as a new package type.`);
+    }
+    if (was("kind") && after.kind === "unlimited") {
+      const endless = existing.filter((p) => p.billing !== "recurring" && !p.expiresAt && !p.validityValue).length;
+      if (endless) throw badRequest("existing_never_expire", `${plural(endless, "pack never expires", "packs never expire")}, so ${endless === 1 ? "it" : "they"} can't become unlimited (that would be unlimited classes for ever). Change it for new sales only.`);
+    }
+    if (shareable(plan) && shareable(after) && was("sharingMode") && after.sharingMode === "allocated") {
+      const shared = existing.filter((p) => membersOf(p.id).length > 1).length;
+      if (shared) throw badRequest("existing_split", `${plural(shared, "package is", "packages are")} already shared by more than one person, and there's no fair way to split ${shared === 1 ? "its" : "their"} classes. Change it for new sales only.`);
+    }
+
+    // --- Each package, and what it would mean for the people using it ---------------------------------
+    const creditDelta = c.credits !== undefined && c.credits !== null && after.kind === "credits" && !was("kind") ? c.credits - (plan.credits ?? 0) : 0;
+    let leftWithNone = 0, overLimit = 0, peopleLose = 0, sharedLose = 0, merged = 0, becomeUnlimited = 0;
+    const startsToday: Date[] = [];
+    const stopping: { p: Pkg; end: Date; inTerm: boolean }[] = [];
     for (const p of existing) {
       const u: Partial<Pkg> = {};
+      const ms = membersOf(p.id);
       if (c.name !== undefined) u.name = c.name;
       if (c.weeklyLimit !== undefined) u.weeklyLimit = c.weeklyLimit;
       if (c.classTypeIds !== undefined) u.classTypeIds = c.classTypeIds;
-      if (c.maxUsers !== undefined) u.maxUsers = c.maxUsers;
-      if (c.rolloverCap !== undefined) u.rolloverCap = c.rolloverCap;
-      if (c.credits !== undefined) {
-        if (p.billing === "recurring") u.creditsPerCycle = c.credits; // from the next period
+      if (c.rolloverCap !== undefined && p.billing === "recurring") u.rolloverCap = c.rolloverCap;
+      // Classes: more is fine; fewer asks, and never goes below what's been used.
+      if (creditDelta) {
+        if (p.billing === "recurring") u.creditsPerCycle = c.credits!; // from the next period
         else {
-          const delta = c.credits - (plan.credits ?? 0);
-          u.creditsTotal = Math.max(0, (p.creditsTotal ?? 0) + delta);
-          u.creditsLeft = Math.max(0, (p.creditsLeft ?? 0) + delta);
+          u.creditsTotal = Math.max(0, (p.creditsTotal ?? 0) + creditDelta);
+          u.creditsLeft = Math.max(0, (p.creditsLeft ?? 0) + creditDelta);
+          if ((p.creditsLeft ?? 0) + creditDelta <= 0) leftWithNone++;
         }
       }
+      // Class pack to unlimited: in clients' favour, until each pack ends.
+      if (was("kind") && after.kind === "unlimited") {
+        Object.assign(u, { kind: "unlimited", creditsTotal: null, creditsLeft: null, creditsPerCycle: null, rolloverCap: null });
+        if (p.sharingMode === "allocated") u.sharingMode = "pool";
+        becomeUnlimited++;
+      }
+      // Validity: one-time packages that have started get a new end date; memberships change from the next period.
       if (c.validityValue !== undefined) {
         u.validityValue = c.validityValue;
         u.validityUnit = c.validityUnit!;
-        // One-time packages that have started get a new end date; memberships change from the next period.
         if (p.billing !== "recurring" && p.startedAt) {
-          const end = c.validityValue && c.validityUnit ? expiryFrom(p.startedAt, c.validityValue, c.validityUnit, zone) : null;
+          const end = c.validityValue && c.validityUnit ? plusDays(expiryFrom(p.startedAt, c.validityValue, c.validityUnit, zone), p.extraDays, zone) : null;
           if (end && p.expiresAt && end < p.expiresAt) shorter++;
           if (end && end <= now) wouldExpire++;
           u.expiresAt = end;
         }
       }
-      if (c.activateWithinDays !== undefined && !p.startedAt) u.activateBy = c.activateWithinDays ? DateTime.fromJSDate(p.purchasedAt, { zone }).startOf("day").plus({ days: c.activateWithinDays + 1 }).toJSDate() : null;
+      if (c.activateWithinDays !== undefined && !p.startedAt) {
+        u.activateBy = c.activateWithinDays ? DateTime.fromJSDate(p.purchasedAt, { zone }).startOf("day").plus({ days: c.activateWithinDays + 1 }).toJSDate() : null;
+        if (u.activateBy && u.activateBy <= now) wouldExpire++;
+      }
+      // Countdown from the first booking to when it's bought: packs not used yet start today.
+      if (was("startsOn") && after.startsOn === "purchase" && p.startsOn === "first_booking" && !p.startedAt) {
+        const value = u.validityValue !== undefined ? u.validityValue : p.validityValue;
+        const unit = u.validityUnit !== undefined ? u.validityUnit : p.validityUnit;
+        const end = value && unit ? plusDays(expiryFrom(now, value, unit, zone), p.extraDays, zone) : null;
+        Object.assign(u, { startsOn: "purchase", startedAt: now, plannedStartAt: now, activateBy: null, expiresAt: end });
+        if (end) startsToday.push(end);
+      }
+      // Recurring to one-time: memberships stop renewing and end with their current period (no early fee).
+      if (was("billing") && after.billing === "one_time" && p.billing === "recurring" && !p.stopsRenewingAt) {
+        Object.assign(u, { stopsRenewingAt: now, endsEarly: true });
+        stopping.push({ p, end: renewalEnd({ ...p, stopsRenewingAt: now, endsEarly: true }, zone), inTerm: periodsLeftInTerm(p, zone) > 0 });
+      }
+      // Sharing.
+      if (c.maxUsers !== undefined && c.maxUsers !== p.maxUsers) {
+        u.maxUsers = c.maxUsers;
+        if (!shareable(after) && ms.length > 1) { peopleLose += ms.length - 1; sharedLose++; }
+        else if (shareable(after) && ms.length > c.maxUsers) overLimit++;
+      }
+      if (!shareable(after)) { if (p.sharingMode) u.sharingMode = null; }
+      else if ((c.sharingMode !== undefined || (c.maxUsers !== undefined && p.maxUsers <= 1)) && after.kind === "credits" && after.sharingMode && (u.kind ?? p.kind) === "credits" && after.sharingMode !== p.sharingMode) {
+        u.sharingMode = after.sharingMode;
+        if (p.sharingMode === "allocated" && ms.length > 1) merged++;
+      } else if (after.kind === "unlimited" && p.sharingMode === "allocated") u.sharingMode = "pool";
       if (Object.keys(u).length) updates.set(p.id, u);
     }
-    if (c.name !== undefined) describeChange.push(`the name becomes “${c.name}”`);
-    if (c.credits !== undefined) describeChange.push(plan.billing === "recurring" ? `${plural(c.credits, "class", "classes")} each period from the next renewal` : `${c.credits - (plan.credits ?? 0) >= 0 ? "+" : "−"}${plural(Math.abs(c.credits - (plan.credits ?? 0)), "class", "classes")} on each package`);
-    if (c.validityValue !== undefined) describeChange.push(c.validityValue ? `valid for ${c.validityValue} ${c.validityUnit}${plan.billing === "recurring" ? " per period from the next renewal" : " from when each package started"}` : "no expiry");
-    if (c.weeklyLimit !== undefined) describeChange.push(c.weeklyLimit ? `up to ${plural(c.weeklyLimit, "class", "classes")} a week` : "no weekly limit");
-    if (c.classTypeIds !== undefined) describeChange.push(c.classTypeIds.length ? "a different set of classes it covers" : "covers every class");
-    if (c.maxUsers !== undefined) describeChange.push(`can be shared by up to ${c.maxUsers}`);
-    if (c.activateWithinDays !== undefined) describeChange.push(c.activateWithinDays ? `first class must be booked within ${plural(c.activateWithinDays, "day")} of buying` : "no first-booking deadline");
-    if (c.rolloverCap !== undefined) describeChange.push(`up to ${c.rolloverCap ?? 0} unused classes carry over`);
+
+    // --- In words, and what asks first ----------------------------------------------------------------
+    if (c.name !== undefined && c.name !== plan.name) describeChange.push(`the name becomes “${c.name}”`);
+    if (creditDelta) {
+      describeChange.push(plan.billing === "recurring" ? `${plural(c.credits!, "class", "classes")} each period from the next renewal` : `${creditDelta >= 0 ? "+" : "−"}${plural(Math.abs(creditDelta), "class", "classes")} on each package`);
+      if (creditDelta < 0) takesAway = true;
+    }
+    if (c.validityValue !== undefined) {
+      describeChange.push(c.validityValue ? `valid for ${c.validityValue} ${c.validityUnit}${plan.billing === "recurring" ? " per period from the next renewal" : " from when each package started"}` : "no expiry");
+      if (shorter || wouldExpire) takesAway = true;
+    }
+    if (c.weeklyLimit !== undefined && c.weeklyLimit !== plan.weeklyLimit) {
+      describeChange.push(c.weeklyLimit ? `up to ${plural(c.weeklyLimit, "class", "classes")} a week` : "no weekly limit");
+      if (c.weeklyLimit !== null && (plan.weeklyLimit === null || c.weeklyLimit < plan.weeklyLimit)) takesAway = true;
+    }
+    const fewerTypes = c.classTypeIds !== undefined && c.classTypeIds.length > 0 && (plan.classTypeIds.length === 0 || plan.classTypeIds.some((t) => !c.classTypeIds!.includes(t)));
+    if (c.classTypeIds !== undefined && JSON.stringify([...c.classTypeIds].sort()) !== JSON.stringify([...plan.classTypeIds].sort())) {
+      describeChange.push(c.classTypeIds.length ? "a different set of classes it covers" : "covers every class");
+      if (fewerTypes) takesAway = true;
+    }
+    if (c.maxUsers !== undefined && c.maxUsers !== plan.maxUsers) {
+      describeChange.push(c.maxUsers > 1 ? `can be shared by up to ${c.maxUsers}` : "can't be shared");
+      if (c.maxUsers < plan.maxUsers) takesAway = true;
+    }
+    if (c.activateWithinDays !== undefined && c.activateWithinDays !== plan.activateWithinDays) {
+      describeChange.push(c.activateWithinDays ? `first class must be booked within ${plural(c.activateWithinDays, "day")} of buying` : "no first-booking deadline");
+      if (c.activateWithinDays && (!plan.activateWithinDays || c.activateWithinDays < plan.activateWithinDays)) takesAway = true;
+    }
+    if (c.rolloverCap !== undefined && c.rolloverCap !== plan.rolloverCap) {
+      describeChange.push(`up to ${c.rolloverCap ?? 0} unused classes carry over`);
+      if ((c.rolloverCap ?? 0) < (plan.rolloverCap ?? 0)) takesAway = true;
+    }
+    if (becomeUnlimited) describeChange.push("unlimited classes until it ends");
+
     const planOnly = PLAN_ONLY.filter((k) => c[k] !== undefined);
-    if (planOnly.length && input.applyTo === "existing") {
+    if (planOnly.length && applyTo === "existing") {
       flags.info({ code: "existing_packages_affected", message: `Price, minimum term, early cancellation fee, category, photo and description belong to the package type itself (clients keep the terms they signed up to), so they're only saved with “New sales” or “Both”. The description and photo clients see always come from the package type.` });
     }
-    if (updates.size) {
+    const general = updates.size && describeChange.length
+      ? `This changes ${plural(updates.size, "package", "packages")} clients already have: ${describeChange.join("; ")}.${shorter ? ` ${plural(shorter, "package", "packages")} will end sooner than before.` : ""}${leftWithNone ? ` ${plural(leftWithNone, "package", "packages")} would be left with no classes.` : ""}${input.notifyClients ? " They'll be told by email and push." : ""}`
+      : "";
+    if (general) (takesAway ? flags.confirm.bind(flags) : flags.info.bind(flags))({ code: "existing_packages_affected", message: general });
+    if (wouldExpire) flags.confirm({ code: "packages_would_expire", message: `${plural(wouldExpire, "package", "packages")} would expire straight away with the new ${c.activateWithinDays !== undefined && c.validityValue === undefined ? "first-booking deadline" : "validity"}.` });
+    if (becomeUnlimited) flags.confirm({ code: "packs_become_unlimited", message: `${plural(becomeUnlimited, "client's pack becomes", "clients' packs become")} unlimited until ${becomeUnlimited === 1 ? "it ends" : "each one ends"}: they can book as many classes as they like.` });
+    if (sharedLose) flags.confirm({ code: "sharing_removed", message: `${plural(peopleLose, "person sharing", "people sharing")} ${plural(sharedLose, "package", "packages")} ${peopleLose === 1 ? "loses" : "lose"} access from now. Classes they've already booked stay booked.` });
+    if (overLimit) flags.confirm({ code: "sharers_over_limit", message: `${plural(overLimit, "package has", "packages have")} more people sharing than the new limit of ${c.maxUsers}. Nobody is removed, but no one new can join until fewer are sharing.` });
+    if (merged) flags.confirm({ code: "shares_merged", message: `${plural(merged, "package's", "packages'")} separate shares merge into one pool: anyone sharing can use any of the classes left.` });
+    if (startsToday.length) {
+      const last = new Date(Math.max(...startsToday.map((d) => d.getTime())));
+      flags.confirm({ code: "countdowns_start", message: `${plural(startsToday.length, "client hasn't", "clients haven't")} booked with theirs yet: the countdown starts today, so ${startsToday.length === 1 ? "it ends" : "they end"} by ${nice(lastDay(last, zone))}.` });
+    }
+    if (was("startsOn") && after.startsOn === "first_booking") {
+      flags.info({ code: "countdown_unchanged", message: "Packages already sold have started counting down, so their dates don't change. New sales count down from the first booking." });
+    }
+    if (stopping.length) {
+      const inTerm = stopping.filter((x) => x.inTerm).length;
+      const last = new Date(Math.max(...stopping.map((x) => x.end.getTime())));
+      let ahead = 0;
+      for (const x of stopping) ahead += await bookedAfter(tx, x.p.id, x.end);
       flags.confirm({
-        code: "existing_packages_affected",
-        message: `This changes ${plural(updates.size, "package", "packages")} clients already have: ${describeChange.join("; ")}.${shorter ? ` ${plural(shorter, "package", "packages")} will end sooner than before.` : ""}${input.notifyClients ? " They'll be told by email and push." : ""}`,
+        code: "memberships_stop",
+        message: `${plural(stopping.length, "membership stops", "memberships stop")} renewing and ${stopping.length === 1 ? "ends" : "end"} with ${stopping.length === 1 ? "its" : "their"} current period (by ${nice(lastDay(last, zone))}).${inTerm ? ` ${inTerm} ${inTerm === 1 ? "is" : "are"} still within a minimum term; no early cancellation fee is charged.` : ""}${ahead ? ` ${plural(ahead, "class", "classes")} booked into later periods ${ahead === 1 ? "is" : "are"} cancelled.` : ""}`,
       });
     }
-    if (wouldExpire) flags.confirm({ code: "packages_would_expire", message: `${plural(wouldExpire, "package", "packages")} would expire straight away with the new validity.` });
+    // Upcoming bookings that break a lower weekly limit or a narrower set of classes stay booked, but say so.
+    const limitDown = c.weeklyLimit !== undefined && c.weeklyLimit !== null && (plan.weeklyLimit === null || c.weeklyLimit < plan.weeklyLimit);
+    if (limitDown || fewerTypes) {
+      const upcoming = await tx
+        .select({ pkg: bookings.clientPackageId, client: bookings.clientId, startsAt: classSessions.startsAt, classTypeId: classSessions.classTypeId })
+        .from(bookings)
+        .innerJoin(classSessions, eq(classSessions.id, bookings.sessionId))
+        .where(and(inArray(bookings.clientPackageId, existing.map((p) => p.id)), eq(bookings.status, "confirmed"), sql`${classSessions.startsAt} > ${now}`));
+      const breaking = new Set<string>();
+      const why: string[] = [];
+      if (fewerTypes) {
+        const off = upcoming.filter((b) => !c.classTypeIds!.includes(b.classTypeId));
+        off.forEach((b) => breaking.add(b.client));
+        if (off.length) why.push(`${plural(off.length, "booking is", "bookings are")} for classes it won't cover`);
+      }
+      if (limitDown) {
+        const weeks = new Map<string, typeof upcoming>();
+        for (const b of upcoming) {
+          const key = `${b.pkg}|${b.client}|${DateTime.fromJSDate(b.startsAt, { zone }).toFormat("kkkk-WW")}`;
+          weeks.set(key, [...(weeks.get(key) ?? []), b]);
+        }
+        const over = [...weeks.values()].filter((w) => w.length > c.weeklyLimit!);
+        over.forEach((w) => breaking.add(w[0]!.client));
+        if (over.length) why.push(`${plural(over.length, "week has", "weeks have")} more classes booked than the new limit`);
+      }
+      if (breaking.size) flags.confirm({ code: "bookings_break_rules", message: `${plural(breaking.size, "client has", "clients have")} upcoming bookings that break the new rules (${why.join("; ")}). Those bookings stay booked.` });
+    }
+
+    // --- Make the changes ---------------------------------------------------------------------------------
+    for (const x of stopping) {
+      for (const b of await upcomingAfter(tx, x.p.id, x.end)) {
+        await tx.update(bookings).set({ status: "cancelled", cancelledAt: now, cancelledBy: auth.userId, cancelledVia: "membership_ended", cancelReason: `The membership ends on ${nice(lastDay(x.end, zone))}, before this class` }).where(eq(bookings.id, b.id));
+        await tx.insert(packageLedger).values({ orgId: org.id, packageId: x.p.id, bookingId: b.id, change: 0, reason: "returned", note: "The membership ends before this class, so the booking ahead was cancelled", createdBy: auth.userId });
+        await fillOpenSpots(tx, org.id, b.sessionId, now);
+      }
+    }
+    if (stopping.length) describeChange.push("it stops renewing and ends with the current period");
+    if (startsToday.length) describeChange.push("the countdown starts today for packs not used yet");
   }
 
   let updatedPlan = plan;
-  if (input.applyTo !== "existing") {
+  if (applyTo !== "existing") {
     const moving = c.categoryId !== undefined && (c.categoryId ?? null) !== plan.categoryId;
     const sortOrder = moving ? await endOfCategory(tx, auth.orgId, c.categoryId ?? null) : undefined;
     const [u] = await tx.update(packagePlans).set({ ...c, ...(moving ? { sortOrder } : {}) }).where(eq(packagePlans.id, plan.id)).returning();
     updatedPlan = u!;
   }
   for (const [pid, u] of updates) {
-    await tx.update(clientPackages).set(u).where(eq(clientPackages.id, pid));
     const before = existing.find((p) => p.id === pid)!;
-    const creditDelta = u.creditsLeft != null ? u.creditsLeft - (before.creditsLeft ?? 0) : 0;
-    await tx.insert(packageLedger).values({ orgId: org.id, packageId: pid, change: creditDelta, reason: "plan_updated", details: { summary: describeChange.join("; ") }, createdBy: auth.userId });
-    if (input.notifyClients) {
-      const members = await tx.select({ id: clientPackageMembers.userId }).from(clientPackageMembers).where(eq(clientPackageMembers.packageId, pid));
-      await notify(tx, { orgId: org.id, userIds: members.map((m) => m.id), template: "package.updated", data: { packageName: u.name ?? before.name, changes: describeChange.join("; ") } });
+    const ms = membersOf(pid);
+    await tx.update(clientPackages).set(u).where(eq(clientPackages.id, pid));
+    const creditChange = u.creditsLeft != null ? u.creditsLeft - (before.creditsLeft ?? 0) : 0;
+    await tx.insert(packageLedger).values({ orgId: org.id, packageId: pid, change: creditChange, reason: "plan_updated", details: { summary: describeChange.join("; ") }, createdBy: auth.userId });
+    // Shares: the buyer's own share follows a change in classes; shares merge or start as the mode changes.
+    const mode = u.sharingMode !== undefined ? u.sharingMode : before.sharingMode;
+    if (mode !== "allocated") {
+      if (before.sharingMode === "allocated") await tx.update(clientPackageMembers).set({ allocatedCredits: null }).where(eq(clientPackageMembers.packageId, pid));
+    } else if (before.sharingMode !== "allocated") {
+      await tx.update(clientPackageMembers).set({ allocatedCredits: u.creditsLeft ?? before.creditsLeft ?? 0 }).where(and(eq(clientPackageMembers.packageId, pid), eq(clientPackageMembers.userId, before.ownerId)));
+    } else if (creditChange) {
+      await tx.update(clientPackageMembers).set({ allocatedCredits: sql`greatest(0, coalesce(${clientPackageMembers.allocatedCredits}, 0) + ${creditChange})` }).where(and(eq(clientPackageMembers.packageId, pid), eq(clientPackageMembers.userId, before.ownerId)));
+    }
+    if (input.notifyClients && describeChange.length) {
+      await notify(tx, { orgId: org.id, userIds: ms.map((m) => m.userId), template: "package.updated", data: { packageName: u.name ?? before.name, changes: describeChange.join("; ") } });
+    }
+    // Sharing turned off: everyone but the buyer loses access (their bookings stay).
+    if (u.maxUsers === 1 && ms.length > 1) {
+      await tx.delete(clientPackageMembers).where(and(eq(clientPackageMembers.packageId, pid), ne(clientPackageMembers.userId, before.ownerId)));
     }
   }
-  await audit(tx, { orgId: org.id, actorId: auth.userId, action: "package_plan.updated", entityType: "package_plan", entityId: plan.id, details: { changes: c, applyTo: input.applyTo, packagesChanged: updates.size } });
+  await audit(tx, { orgId: org.id, actorId: auth.userId, action: "package_plan.updated", entityType: "package_plan", entityId: plan.id, details: { changes: c, applyTo, packagesChanged: updates.size } });
   return { plan: updatedPlan, packagesChanged: updates.size };
 }
 

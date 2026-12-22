@@ -17,7 +17,13 @@ Set up what you sell under **Packages**: class packs or unlimited memberships, t
 
 Each package type on **Packages** shows its terms, how many clients are using it and when it last sold.
 
-- **Edit** changes it. Choose whether the change applies to **new sales only**, **existing packages only** or **both**. Price only ever affects new sales, and you're asked first if clients' packages would change. Once set up, a package type stays one-time or recurring, a class pack or unlimited, with the same countdown start and sharing; **Copy** it to set up a different one.
+- **Edit** changes anything about it. Once it's sold, choose whether the change applies to **new sales only**, **existing packages only** or **both**. As you choose, the form says what the change would do, before you save:
+  - **Changes that give clients more** (more classes, longer validity, a higher weekly limit, more classes covered, sharing allowed) go ahead, and clients are told.
+  - **Changes that take something away** (fewer classes, shorter validity, a lower weekly limit, fewer classes covered, fewer people sharing, sharing turned off, separate shares merged, a membership stopping, a countdown starting today) say exactly who's affected, and you confirm when you save. Classes already booked stay booked.
+  - **Changes with no fair outcome** for packages clients have are refused, with why: one-time to recurring (they paid once), unlimited to a class pack (no fair number of classes), splitting a pool that's already shared, or making a pack that never expires unlimited. Change these for new sales only instead.
+  - **Changing how it works for new sales only** (how it's paid, the type, the countdown start, sharing) means one package type would run two ways. You're asked first, and **Make a new package type** sets one up from your settings instead, and can stop selling the original.
+  - A package type that hasn't been sold yet can change anything, with no questions.
+  - Price, minimum term and early cancellation fee only ever affect new sales: clients keep what they agreed to.
 - **Copy** starts a new package type from one you already sell.
 - **Archive** takes it off sale and out of the way. Clients who have it keep using it, and **Restore** brings it back. A package type no one's using that hasn't sold for six months suggests archiving.
 - **Delete** removes it and every package sold from it, for good. You type its name to confirm.

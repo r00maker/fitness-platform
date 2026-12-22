@@ -379,3 +379,174 @@ describe("staff pay details", () => {
     void minutesFromNow;
   });
 });
+
+describe("changing how a package type works", () => {
+  type Who = Awaited<ReturnType<typeof setup>>["s"]["owner"];
+  const edit = (who: Who, id: string, changes: Record<string, unknown>, applyTo: "new" | "existing" | "both", acknowledge: string[] = []) =>
+    who.call("PATCH", `/package-plans/${id}`, { changes, applyTo, acknowledge });
+  const codes = (r: { body: { error?: { flags?: { code: string }[] }; flags?: { code: string }[] } }) => (r.body.error?.flags ?? r.body.flags ?? []).map((f) => f.code);
+  const pkg = async (id: string) => (await db.select().from(clientPackages).where(eq(clientPackages.id, id)))[0]!;
+  const sharers = async (id: string) => (await pool.query("select user_id, allocated_credits from client_package_members where package_id = $1", [id])).rows;
+
+  it("a package type that's never been sold can change anything, with no warnings", async () => {
+    const { s, plan } = await setup();
+    const pl = await plan({ startsOn: "first_booking" });
+    const r = await edit(s.owner, pl.id, { billing: "recurring", kind: "unlimited", credits: null, startsOn: "purchase", validityValue: 1, validityUnit: "months", maxUsers: 2 }, "existing");
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ billing: "recurring", kind: "unlimited", startsOn: "purchase", maxUsers: 2, packagesChanged: 0, flags: [] });
+    // Settings that don't fit together are still refused, in the same words as setting one up.
+    expect((await edit(s.owner, pl.id, { kind: "credits" }, "new")).body.error.message).toBe("How many classes does this package include?");
+  });
+
+  it("new sales only can change how it works, but says it would run two ways", async () => {
+    const { s, plan, sell } = await setup();
+    const pl = await plan({});
+    const a = await sell(s.c1.id, pl.id);
+    const ask = await edit(s.owner, pl.id, { kind: "unlimited", credits: null }, "new");
+    expect(ask.status).toBe(409);
+    expect(ask.body.error.flags).toEqual([expect.objectContaining({ code: "plan_runs_two_ways", suggestion: { newPackageType: true }, message: expect.stringMatching(/^Clients who already have 10-class pack keep it as it is; new sales would be unlimited classes\. The same package type would then run two ways/) })]);
+    expect((await edit(s.owner, pl.id, { kind: "unlimited", credits: null }, "new", ["plan_runs_two_ways"])).status).toBe(200);
+    expect(await pkg(a.id)).toMatchObject({ kind: "credits", creditsLeft: 10 });
+    expect((await sell(s.c2.id, pl.id)).kind).toBe("unlimited");
+    // Changes that don't alter how it works don't ask.
+    expect(codes(await edit(s.owner, pl.id, { priceCents: 30000 }, "new"))).toEqual([]);
+  });
+
+  it("making it shareable is fine for packages already sold; turning sharing off warns who loses access", async () => {
+    const { s, plan, sell, mk } = await setup();
+    const pl = await plan({});
+    const a = await sell(s.c1.id, pl.id);
+    const on = await edit(s.owner, pl.id, { maxUsers: 2, sharingMode: "pool" }, "both");
+    expect(on.status, JSON.stringify(on.body)).toBe(200); // nothing to confirm: no one loses anything
+    expect(on.body.flags).toEqual([expect.objectContaining({ code: "existing_packages_affected", severity: "info" })]);
+    expect(await pkg(a.id)).toMatchObject({ maxUsers: 2, sharingMode: "pool" });
+
+    expect((await s.c1.call("POST", `/client-packages/${a.id}/members`, { clientId: s.c2.id })).status).toBe(201);
+    const booked = await s.c2.call("POST", "/bookings", { sessionId: await mk(), clientPackageId: a.id });
+    expect(booked.status, JSON.stringify(booked.body)).toBe(201);
+    // The form asks what a change would do before saving.
+    const check = await s.owner.call("POST", `/package-plans/${pl.id}/check`, { changes: { maxUsers: 1, sharingMode: null }, applyTo: "both" });
+    expect(check.body).toMatchObject({ blocked: null, flags: expect.arrayContaining([expect.objectContaining({ code: "sharing_removed", message: "1 person sharing 1 package loses access from now. Classes they've already booked stay booked." })]) });
+    expect(await sharers(a.id)).toHaveLength(2); // the check changed nothing
+
+    const off = await edit(s.owner, pl.id, { maxUsers: 1, sharingMode: null }, "both");
+    expect(codes(off)).toEqual(expect.arrayContaining(["sharing_removed", "existing_packages_affected"]));
+    expect((await edit(s.owner, pl.id, { maxUsers: 1, sharingMode: null }, "both", ["sharing_removed", "existing_packages_affected"])).status).toBe(200);
+    expect((await sharers(a.id)).map((m) => m.user_id)).toEqual([s.c1.id]);
+    expect((await db.select().from(bookings).where(eq(bookings.id, booked.body.id)))[0]!.status).toBe("confirmed");
+  });
+
+  it("fewer sharers than are sharing: nobody is removed, but it says so", async () => {
+    const { s, plan, sell } = await setup();
+    const pl = await plan({ maxUsers: 3, sharingMode: "pool" });
+    const a = await sell(s.c1.id, pl.id);
+    await s.c1.call("POST", `/client-packages/${a.id}/members`, { clientId: s.c2.id });
+    await s.c1.call("POST", `/client-packages/${a.id}/members`, { clientId: s.c3.id });
+    const r = await edit(s.owner, pl.id, { maxUsers: 2 }, "existing");
+    expect(r.body.error.flags.find((f: { code: string }) => f.code === "sharers_over_limit").message).toBe("1 package has more people sharing than the new limit of 2. Nobody is removed, but no one new can join until fewer are sharing.");
+    expect((await edit(s.owner, pl.id, { maxUsers: 2 }, "existing", ["sharers_over_limit", "existing_packages_affected"])).status).toBe(200);
+    expect(await sharers(a.id)).toHaveLength(3);
+  });
+
+  it("splitting a pool that's already shared is refused; merging shares warns", async () => {
+    const { s, plan, sell } = await setup();
+    const pl = await plan({ maxUsers: 2, sharingMode: "pool" });
+    const shared = await sell(s.c1.id, pl.id);
+    const alone = await sell(s.c2.id, pl.id);
+    await s.c1.call("POST", `/client-packages/${shared.id}/members`, { clientId: s.c3.id });
+    const split = await edit(s.owner, pl.id, { sharingMode: "allocated" }, "both");
+    expect(split.status).toBe(400);
+    expect(split.body.error).toMatchObject({ code: "existing_split", message: "1 package is already shared by more than one person, and there's no fair way to split its classes. Change it for new sales only." });
+
+    // Once no one else is sharing it, the buyer simply gets every class as their own share.
+    await s.c1.call("DELETE", `/client-packages/${shared.id}/members/${s.c3.id}`);
+    expect((await edit(s.owner, pl.id, { sharingMode: "allocated" }, "both", ["existing_packages_affected"])).status).toBe(200);
+    expect(await sharers(alone.id)).toEqual([{ user_id: s.c2.id, allocated_credits: 10 }]);
+
+    await s.c1.call("POST", `/client-packages/${shared.id}/members`, { clientId: s.c3.id });
+    const merge = await edit(s.owner, pl.id, { sharingMode: "pool" }, "both");
+    expect(merge.body.error.flags.map((f: { code: string }) => f.code)).toContain("shares_merged");
+    expect((await edit(s.owner, pl.id, { sharingMode: "pool" }, "both", ["shares_merged"])).status).toBe(200);
+    expect((await sharers(shared.id)).every((m) => m.allocated_credits === null)).toBe(true);
+  });
+
+  it("one-time can't become recurring for packages already sold; recurring to one-time stops renewals", async () => {
+    const { s, plan, sell } = await setup();
+    const pack = await plan({});
+    await sell(s.c1.id, pack.id);
+    const r = await edit(s.owner, pack.id, { billing: "recurring" }, "both");
+    expect(r.body.error).toMatchObject({ code: "existing_one_time", message: expect.stringMatching(/^Clients who already have 10-class pack paid once and didn't agree to be charged again/) });
+    expect((await edit(s.owner, pack.id, { billing: "recurring" }, "new", ["plan_runs_two_ways"])).status).toBe(200);
+
+    const monthly = await plan({ name: "Monthly", billing: "recurring", kind: "unlimited", credits: null, validityValue: 1, validityUnit: "months", commitmentCycles: 3 });
+    const m = await sell(s.c2.id, monthly.id);
+    const stop = await edit(s.owner, monthly.id, { billing: "one_time", commitmentCycles: null }, "both");
+    expect(stop.body.error.flags.find((f: { code: string }) => f.code === "memberships_stop").message).toMatch(/^1 membership stops renewing and ends with its current period \(by .+\)\. 1 is still within a minimum term; no early cancellation fee is charged\.$/);
+    expect((await edit(s.owner, monthly.id, { billing: "one_time", commitmentCycles: null }, "both", ["memberships_stop"])).status).toBe(200);
+    expect(await pkg(m.id)).toMatchObject({ stopsRenewingAt: expect.any(Date), endsEarly: true });
+  });
+
+  it("class pack to unlimited is in clients' favour (but not for packs that never expire); unlimited to a pack is refused", async () => {
+    const { s, plan, sell } = await setup();
+    const pl = await plan({});
+    const a = await sell(s.c1.id, pl.id);
+    const ask = await edit(s.owner, pl.id, { kind: "unlimited", credits: null }, "both");
+    expect(ask.body.error.flags.find((f: { code: string }) => f.code === "packs_become_unlimited").message).toBe("1 client's pack becomes unlimited until it ends: they can book as many classes as they like.");
+    expect((await edit(s.owner, pl.id, { kind: "unlimited", credits: null }, "both", ["packs_become_unlimited"])).status).toBe(200);
+    expect(await pkg(a.id)).toMatchObject({ kind: "unlimited", creditsLeft: null });
+
+    const back = await edit(s.owner, pl.id, { kind: "credits", credits: 10 }, "both");
+    expect(back.body.error).toMatchObject({ code: "existing_unlimited", message: expect.stringMatching(/^Clients bought unlimited classes, so there's no fair number of classes to give them instead\./) });
+
+    const forever = await plan({ name: "Forever pack", validityValue: null, validityUnit: null });
+    await sell(s.c2.id, forever.id);
+    const r = await edit(s.owner, forever.id, { kind: "unlimited", credits: null, validityValue: 1, validityUnit: "months" }, "both");
+    expect(r.body.error).toMatchObject({ code: "existing_never_expire", message: expect.stringMatching(/^1 pack never expires, so it can't become unlimited/) });
+  });
+
+  it("countdown from the first booking to when it's bought starts unused packs today; the other way changes no dates", async () => {
+    const { s, plan, sell } = await setup();
+    const pl = await plan({ startsOn: "first_booking" });
+    const a = await sell(s.c1.id, pl.id);
+    expect((await pkg(a.id)).startedAt).toBeNull();
+    const ask = await edit(s.owner, pl.id, { startsOn: "purchase" }, "both");
+    expect(ask.body.error.flags.find((f: { code: string }) => f.code === "countdowns_start").message).toMatch(/^1 client hasn't booked with theirs yet: the countdown starts today, so it ends by .+\.$/);
+    expect((await edit(s.owner, pl.id, { startsOn: "purchase" }, "both", ["countdowns_start"])).status).toBe(200);
+    expect(await pkg(a.id)).toMatchObject({ startedAt: expect.any(Date), expiresAt: expect.any(Date), startsOn: "purchase" });
+
+    const other = await plan({ name: "Bought pack" });
+    const b = await sell(s.c2.id, other.id);
+    const before = await pkg(b.id);
+    const r = await edit(s.owner, other.id, { startsOn: "first_booking" }, "both");
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(codes(r)).toEqual(["countdown_unchanged"]);
+    expect((await pkg(b.id)).expiresAt).toEqual(before.expiresAt);
+  });
+
+  it("taking something away asks first, with who's affected; giving more just tells them", async () => {
+    const { s, plan, sell, mk } = await setup();
+    const pl = await plan({});
+    const a = await sell(s.c1.id, pl.id);
+    // More classes: no question.
+    const more = await edit(s.owner, pl.id, { credits: 12 }, "both");
+    expect(more.status, JSON.stringify(more.body)).toBe(200);
+    expect(await pkg(a.id)).toMatchObject({ creditsLeft: 12 });
+
+    // Fewer classes, leaving the pack with none.
+    await db.update(clientPackages).set({ creditsLeft: 3 }).where(eq(clientPackages.id, a.id));
+    const fewer = await edit(s.owner, pl.id, { credits: 7 }, "existing");
+    expect(fewer.body.error.flags[0].message).toMatch(/−5 classes on each package\. 1 package would be left with no classes\./);
+
+    // A weekly limit that upcoming bookings already go over.
+    await db.update(clientPackages).set({ creditsLeft: 12 }).where(eq(clientPackages.id, a.id));
+    await s.c1.call("POST", "/bookings", { sessionId: await mk() });
+    await s.c1.call("POST", "/bookings", { sessionId: await mk() });
+    const limit = await edit(s.owner, pl.id, { weeklyLimit: 1 }, "existing");
+    expect(limit.body.error.flags.find((f: { code: string }) => f.code === "bookings_break_rules").message).toBe("1 client has upcoming bookings that break the new rules (1 week has more classes booked than the new limit). Those bookings stay booked.");
+
+    // Fewer classes covered.
+    const other = (await s.owner.call("POST", "/class-types", { name: "Barre", color: "#0E7490" })).body;
+    const types = await edit(s.owner, pl.id, { classTypeIds: [other.id] }, "existing");
+    expect(types.body.error.flags.find((f: { code: string }) => f.code === "bookings_break_rules").message).toBe("1 client has upcoming bookings that break the new rules (2 bookings are for classes it won't cover). Those bookings stay booked.");
+  });
+});

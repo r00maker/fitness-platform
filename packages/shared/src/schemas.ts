@@ -718,8 +718,8 @@ export const packagePlan = z
   });
 /**
  * Changing a package type. `applyTo` decides what it changes: packages sold from now on,
- * packages clients already have, or both. The type of package, how it's paid for, when its
- * countdown starts and how sharing works can't change (set up a new package type instead).
+ * packages clients already have, or both. Anything can change; what it would do to packages
+ * already sold decides whether it goes ahead, asks first or is refused (see updatePlan).
  */
 export const updatePackagePlan = z.object({
   changes: z
@@ -730,7 +730,12 @@ export const updatePackagePlan = z.object({
       categoryId: id.nullable(),
       priceCents: money,
       onSale: z.boolean(),
-      credits: z.number().int().min(1).max(1000),
+      /** How it works. Each change is judged by what it does to packages already sold (see updatePlan). */
+      billing: z.enum(PACKAGE_BILLING),
+      kind: z.enum(PACKAGE_KINDS),
+      startsOn: z.enum(PACKAGE_STARTS),
+      sharingMode: z.enum(SHARING_MODES).nullable(),
+      credits: z.number().int().min(1).max(1000).nullable(),
       validityValue: z.number().int().min(1).max(1000).nullable(),
       validityUnit: z.enum(VALIDITY_UNITS).nullable(),
       activateWithinDays: z.number().int().min(1).max(365).nullable(),

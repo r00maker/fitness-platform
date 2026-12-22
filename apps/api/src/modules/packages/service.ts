@@ -49,7 +49,7 @@ export const lastDay = (end: Date | null, zone: TZ) => (end ? DateTime.fromJSDat
 const startOfDayAfter = (date: string, zone: TZ) => DateTime.fromISO(date, { zone }).plus({ days: 1 }).startOf("day").toJSDate();
 const friendly = (d: Date, zone: TZ) => DateTime.fromJSDate(d, { zone }).toFormat("d LLL yyyy");
 const dayOf = (d: Date, zone: TZ) => DateTime.fromJSDate(d, { zone }).startOf("day").toJSDate();
-const plusDays = (d: Date, days: number, zone: TZ) => (days ? DateTime.fromJSDate(d, { zone }).plus({ days }).toJSDate() : d);
+export const plusDays = (d: Date, days: number, zone: TZ) => (days ? DateTime.fromJSDate(d, { zone }).plus({ days }).toJSDate() : d);
 const daysBetween = (a: Date, b: Date, zone: TZ) => Math.round(DateTime.fromJSDate(b, { zone }).diff(DateTime.fromJSDate(a, { zone }), "days").days);
 
 /** Recurring: the classes each period gives (stored on the package when sold). */

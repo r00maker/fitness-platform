@@ -366,6 +366,16 @@ export const FLAG_CODES = [
   // Edit changing who teaches a covered class, or one with cover being arranged.
   "cover_replaced",
   "cover_request_closed",
+  // Changing a package type (see the rules in apps/api/src/modules/packages/lifecycle.ts updatePlan).
+  "plan_runs_two_ways",
+  "packs_become_unlimited",
+  "sharing_removed",
+  "sharers_over_limit",
+  "shares_merged",
+  "countdowns_start",
+  "countdown_unchanged",
+  "memberships_stop",
+  "bookings_break_rules",
 ] as const;
 export type FlagCode = (typeof FLAG_CODES)[number];
 export type FlagSeverity = "confirm" | "info";
