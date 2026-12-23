@@ -843,6 +843,47 @@ try {
       ok(`${label}: taken off the team`, (await roseRow.count()) === 0 && /is off the team/.test(await p.locator(".toast").innerText().catch(() => "")));
       ok(`${label}: Staff & pay fits`, await noHScroll());
       if (label === "desk") await shot("team");
+
+      // Payroll: a per-class rate for Ana pays for yesterday's class; an adjustment; the CSV; mark as paid.
+      const anaId = (await call(owner, "GET", "/staff/team")).find((x) => x.firstName === "Ana")?.id;
+      const rate = await call(owner, "POST", "/pay-rates", { staffId: anaId, type: "per_class", amountCents: 4000, effectiveFrom: "2020-01-01" });
+      await nav("Payroll");
+      await p.getByRole("heading", { name: "Payroll", level: 1 }).waitFor();
+      const yesterday = plusDays(today, -1);
+      const nowPeriod = (await call(owner, "GET", "/payroll")).period;
+      if (yesterday < nowPeriod.start) await p.getByRole("button", { name: "Previous pay period" }).click();
+      const anaCard = p.getByRole("article", { name: "Ana Lim" });
+      await anaCard.waitFor({ timeout: 8000 }).catch(() => {});
+      await anaCard.locator(".ph").click();
+      await anaCard.getByText("Mat Pilates").first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Payroll pays Ana for her finished class at her rate`, /SGD 40\.00 per class/.test(await anaCard.innerText().catch(() => "")) && /Mat Pilates/.test(await anaCard.innerText().catch(() => "")) && /SGD 40\.00/.test(await anaCard.locator("tbody").innerText().catch(() => "")), (await anaCard.innerText().catch(() => "")).slice(0, 400));
+      const totalBefore = await p.getByLabel("Total pay").innerText();
+      await anaCard.getByRole("button", { name: "+ Adjustment" }).click();
+      await dialog.getByLabel("Amount").fill("25");
+      await dialog.getByLabel("Reason").fill(`Workshop ${label}`);
+      if (label === "desk") await shot("adjustment");
+      await dialog.getByRole("button", { name: "Save adjustment" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await anaCard.getByText(`Workshop ${label}`).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: an adjustment adds to Ana's pay and the total`, /\+SGD 25\.00/.test(await anaCard.innerText().catch(() => "")) && (await p.getByLabel("Total pay").innerText()) !== totalBefore);
+      await anaCard.getByRole("button", { name: `Remove Workshop ${label}` }).click();
+      await anaCard.getByText(`Workshop ${label}`).waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: and can be removed`, (await anaCard.getByText(`Workshop ${label}`).count()) === 0 && (await p.getByLabel("Total pay").innerText()) === totalBefore);
+      const [download] = await Promise.all([p.waitForEvent("download", { timeout: 8000 }).catch(() => null), p.getByRole("button", { name: "Export CSV" }).click()]);
+      ok(`${label}: Export CSV downloads the period`, /^pay-\d{4}-\d{2}-\d{2}\.csv$/.test(download?.suggestedFilename() ?? ""), download?.suggestedFilename());
+      if (label === "desk") {
+        await p.getByRole("button", { name: "Mark as paid" }).click();
+        // The period isn't over yet, so it asks first (on the page).
+        await p.getByRole("alertdialog").waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: marking a period that isn't over as paid asks first`, /hasn't finished yet/.test(await p.getByRole("alertdialog").innerText().catch(() => "")));
+        await p.getByRole("alertdialog").getByRole("button", { name: "Yes, go ahead" }).click().catch(() => {});
+        await p.getByText(/^Paid /).first().waitFor({ timeout: 8000 }).catch(() => {});
+      }
+      ok(`${label}: the period is marked as paid`, (await p.locator(".sumbar .tag.ok").count()) === 1 && (await p.getByRole("button", { name: "Mark as paid" }).count()) === 0);
+      ok(`${label}: Payroll fits`, await noHScroll());
+      if (label === "desk") await shot("payroll");
+      await fetch(`${API}/v1/pay-rates/${rate.id}`, { method: "DELETE", headers: { authorization: `Bearer ${owner}`, "x-studio-id": orgId } });
+      await call(owner, "PATCH", "/settings", { instructorsSeeOwnPay: true });
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
@@ -863,6 +904,16 @@ try {
       await p.getByRole("heading", { name: /Good (morning|afternoon|evening), Ana/ }).waitFor();
       ok(`${label}: instructor menu says My day and My schedule`, (await p.locator(".navitem").allInnerTexts()).join("|").includes("My day") && (await p.locator(".navitem").allInnerTexts()).join("|").includes("My schedule"));
       ok(`${label}: instructors don't see Clients`, !(await p.locator(".navitem").allInnerTexts()).includes("Clients"));
+      // My pay: her own classes this period (the studio shows pay in the app).
+      if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+      await p.locator(".navitem", { hasText: "My pay" }).click();
+      await p.getByRole("heading", { name: "My pay", level: 1 }).waitFor();
+      await p.getByLabel("Your pay").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: instructors see their own pay`, (await p.getByLabel("Your pay").count()) === 1 && (await p.getByRole("button", { name: "Previous pay period" }).count()) === 1 && (await p.locator(".navitem", { hasText: "Payroll" }).count()) === 0);
+      ok(`${label}: My pay fits`, await noHScroll());
+      if (label === "phone") { await p.locator("nav.side.open").waitFor({ state: "detached", timeout: 3000 }).catch(() => {}); await p.waitForTimeout(400); await shot("my-pay"); }
+      await p.goto(`${APP}/`);
+      await p.getByRole("heading", { name: /Good (morning|afternoon|evening), Ana/ }).waitFor();
       // Go there inside the app (no reload), as a typed link would.
       await p.evaluate(() => { history.pushState({}, "", "/clients"); dispatchEvent(new PopStateEvent("popstate")); });
       await p.waitForURL((u) => !u.pathname.startsWith("/clients"), { timeout: 5000 }).catch(() => {});
