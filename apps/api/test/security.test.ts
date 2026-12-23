@@ -28,9 +28,9 @@ describe("security", () => {
 
   it("can't dodge the rate limit by sending made-up sign-in tokens", async () => {
     let limited = 0;
-    // e.g. guessing staff invite links (limited to 30 a minute per address)
-    for (let i = 0; i < 40; i++) {
-      const res = await app.inject({ method: "GET", url: `/v1/public/staff-invites/${"a".repeat(48)}`, headers: { authorization: `Bearer ${"x".repeat(30)}-made-up-token-${i}` } });
+    // e.g. the studio list every sign-in loads (limited to 60 a minute per address)
+    for (let i = 0; i < 70; i++) {
+      const res = await app.inject({ method: "GET", url: "/v1/me/studios", headers: { authorization: `Bearer ${"x".repeat(30)}-made-up-token-${i}` } });
       if (res.statusCode === 429) limited++;
     }
     expect(limited).toBeGreaterThan(0);

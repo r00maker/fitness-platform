@@ -145,7 +145,7 @@ export const TEMPLATES: Record<string, (d: D) => Rendered> = {
   }),
   "staff.invite": (d) => ({
     subject: `You've been added to ${s(d.studioName)}`,
-    body: `Hi ${s(d.firstName)}, ${s(d.invitedBy)} has added you to ${s(d.studioName)} as ${s(d.roleLabel)}. To sign in, set your password here: ${s(d.link)} The link works for 7 days. After that, ask them to send a new one. Your sign-in email is ${s(d.email)}.`,
+    body: `Hi ${s(d.firstName)}, ${s(d.invitedBy)} has added you to ${s(d.studioName)} as ${s(d.roleLabel)}. To start, go to ${s(d.link)} and sign in with this email address, ${s(d.email)}. We'll email you a 6-digit code: there's no password to set. You can sign in on your phone or computer.`,
     pushTitle: "Welcome",
     pushBody: `You've been added to ${s(d.studioName)}.`,
   }),

@@ -9,10 +9,10 @@
 import { resolveUserId } from "../../lib/identity.js";
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { SignJWT } from "jose";
 import { z } from "zod";
-import { memberships, organizations, users } from "../../db/schema.js";
+import { memberships, organizations, staffInvites, users } from "../../db/schema.js";
 import { unauthorized } from "../../lib/errors.js";
 import { parse } from "../../lib/validate.js";
 
@@ -38,6 +38,8 @@ export async function accountRoutes(app: FastifyInstance) {
       .where(and(eq(memberships.userId, sub), eq(memberships.active, true)))
       .orderBy(asc(organizations.name));
     const [u] = await db.select({ firstName: users.firstName }).from(users).where(eq(users.id, sub));
+    // Someone invited to a team has now signed in: their invites count as accepted.
+    if (u && rows.length) await db.update(staffInvites).set({ acceptedAt: new Date() }).where(and(eq(staffInvites.userId, sub), isNull(staffInvites.acceptedAt)));
     return { hasAccount: !!u, userId: u ? sub : null, firstName: u?.firstName ?? null, studios: rows };
   });
 

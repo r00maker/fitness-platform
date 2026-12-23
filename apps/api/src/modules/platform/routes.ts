@@ -63,7 +63,7 @@ export async function activeSupportAccess(db: FastifyInstance["db"], orgId: stri
 
 export async function platformRoutes(app: FastifyInstance) {
   const { db, config } = app;
-  const appUrl = config.PUBLIC_APP_URL.replace(/\/$/, "");
+  const appUrl = config.STUDIO_APP_URL.replace(/\/$/, "");
 
   // Every HQ route: a signed-in member of our team (not a studio sign-in).
   app.decorateRequest("platform", null as unknown as FastifyRequest["platform"]);
