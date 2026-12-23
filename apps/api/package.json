@@ -22,7 +22,7 @@
     "studio:sample": "tsx --env-file=.env src/scripts/sample-studio.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
+    "@anthropic-ai/sdk": "^1.23.0",
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",
     "@fastify/rate-limit": "^11.3.0",
@@ -33,7 +33,7 @@
     "fastify": "^5.12.10",
     "fastify-plugin": "^6.0.1",
     "jose": "^6.3.1",
-    "libphonenumber-js": "1.13.18",
+    "libphonenumber-js": "1.13.19",
     "luxon": "^3.7.2",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
@@ -46,6 +46,6 @@
     "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
