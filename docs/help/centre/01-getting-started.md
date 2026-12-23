@@ -76,6 +76,24 @@ keywords: add staff, invite, new instructor, team, sign in, staff sign-in, no pa
 Bank details aren't kept: pay through your bank or payroll provider.
 
 ---
+id: payroll
+title: Payroll and My pay
+category: Getting started
+summary: What each person is owed each pay period, adjustments, marking a period as paid, and the CSV.
+keywords: payroll, pay period, pay run, wages, instructor pay, adjustment, bonus, deduction, reimbursement, mark as paid, export, csv, my pay, earnings
+---
+**Team, Payroll** shows one pay period at a time. Use **‹** and **›** to move between periods. How long a period is, and who counts towards per-client pay, are set in **Studio rules, Payroll**.
+
+- **The total** at the top is everyone's pay so far. Classes count once they've finished.
+- **Each person** shows their rate and total. Open them to see every class (date, class, clients counted, pay), their salary and any adjustments. Classes they covered are marked **Cover**.
+- **Things to check** show on the person: a class type with no pay rate (shown without pay until you add one under **Staff & pay**), or attendance not taken where pay depends on how many came.
+- **+ Adjustment** adds or deducts a one-off amount, such as a workshop, a bonus or a reimbursement, with a reason and a date in the period. **Remove** takes it off.
+- **Export CSV** downloads the period for your bank or payroll provider.
+- **Mark as paid** locks in the period's figures once everyone's been paid. Marking a period that hasn't finished asks first, since classes still to come aren't included. If anything changes later (attendance corrected, say), the period shows the difference to settle in the next pay run.
+
+**My pay:** instructors and Front of House see their own classes and pay for each period under **Account, My pay**, if **Studio rules, Instructors can see their own pay** is on. They never see anyone else's.
+
+---
 id: first-sign-in
 title: Your first sign-in: the welcome page
 category: Getting started

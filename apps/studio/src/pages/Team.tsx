@@ -103,7 +103,7 @@ export function Team() {
           </tbody>
         </table>
       </div>
-      <span className="hint">Bank details aren't kept here: pay through your bank or payroll provider. Payroll for each pay period is on its way.</span>
+      <span className="hint">Bank details aren't kept here: pay through your bank or payroll provider. Each pay period is under Payroll.</span>
       {adding && <AddStaff owner={owner} onClose={() => setAdding(false)} onDone={done} />}
       {open && <Person m={open} me={userId} owner={owner} types={types} currency={currency} payPeriod={payPeriod} onClose={() => { setOpen(null); load(); }} onDone={done} say={say} />}
       {toast}

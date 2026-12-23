@@ -13,6 +13,7 @@ import { Templates } from "./pages/Templates";
 import { Rooms } from "./pages/Rooms";
 import { StudioRules } from "./pages/StudioRules";
 import { Team } from "./pages/Team";
+import { MyPay, Payroll } from "./pages/Payroll";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 
@@ -39,6 +40,8 @@ function Gate() {
         {manager && <Route path="/locations" element={<Rooms />} />}
         {manager && <Route path="/rules" element={<StudioRules />} />}
         {manager && <Route path="/team" element={<Team />} />}
+        {manager && <Route path="/payroll" element={<Payroll />} />}
+        {(studio.role === "instructor" || studio.role === "front_desk") && <Route path="/my-pay" element={<MyPay />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
