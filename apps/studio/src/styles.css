@@ -2,7 +2,7 @@
 :root {
   --bg: #f4f6f4; --surface: #ffffff; --sunk: #edf0ed; --line: #dce1dc; --line-soft: #e8ece8; --fg: #17201c; --muted: #4a5650;
   --accent: #0c6156; --accent-fg: #ffffff; --accent-soft: #dbeee9;
-  --warn: #7a4500; --warn-soft: #fcefd6; --info: #2d4a7a; --info-soft: #e3eaf6; --danger: #b42318; --danger-soft: #fde8e6; --ok: #166530; --ok-soft: #e0f2e5;
+  --warn: #7a4500; --warn-soft: #fcefd6; --info: #2d4a7a; --info-soft: #e3eaf6; --danger: #b42318; --danger-fg: #ffffff; --danger-soft: #fde8e6; --ok: #166530; --ok-soft: #e0f2e5;
   --shadow: 0 18px 40px -22px rgba(16, 24, 20, .35);
   --ui: "Inter", "Segoe UI", system-ui, sans-serif;
   --display: "Sora", "Segoe UI", system-ui, sans-serif;
@@ -12,7 +12,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0f1513; --surface: #161e1b; --sunk: #1c2622; --line: #2a3631; --line-soft: #222d29; --fg: #e4ebe8; --muted: #97a59f;
     --accent: #4cc1ad; --accent-fg: #0b1210; --accent-soft: #163a33; --warn: #f2b65a; --warn-soft: #3a2b12; --info: #93b2e8; --info-soft: #1b2740;
-    --danger: #f58b80; --danger-soft: #3d1a17; --ok: #6fd18c; --ok-soft: #15321f; --shadow: 0 18px 40px -20px rgba(0, 0, 0, .7);
+    --danger: #f58b80; --danger-fg: #2a0d0a; --danger-soft: #3d1a17; --ok: #6fd18c; --ok-soft: #15321f; --shadow: 0 18px 40px -20px rgba(0, 0, 0, .7);
     color-scheme: dark;
   }
 }
@@ -324,7 +324,10 @@ input[type="number"], input[type="date"] { height: 36px; border: 1px solid var(-
 .ends { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .ends > span { font-weight: 600; font-size: 12.5px; }
 .btn.danger { color: var(--danger); }
-.modal .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; font-weight: 600; }
+.modal .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-fg); font-weight: 600; }
+/* Small text-only red buttons (Remove, Take off the team, Delete) stay text-only inside dialogs too. */
+.modal .btn.danger.ghost { background: transparent; border-color: transparent; color: var(--danger); font-weight: 500; }
+.modal .btn.danger.ghost:hover { background: var(--danger-soft); }
 .actions { gap: 8px; }
 .calhint { margin: 0; padding: 8px 12px; font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line-soft); }
 
