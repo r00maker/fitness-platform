@@ -552,3 +552,8 @@ h3.sub { font-size: 14px; margin: 6px 0 4px; }
   .rule .rc { justify-content: flex-start; }
   .rule .rc textarea { min-width: 0; }
 }
+
+/* Team */
+.dsec { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.rateline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13.5px; }
+.rateline > span:first-child { flex: 1 1 240px; min-width: 0; }

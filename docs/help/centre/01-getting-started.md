@@ -51,7 +51,29 @@ Everyone on your team has a role. The role decides what they see and what they c
 
 Owners can do everything admins can. Only the owner can add or remove admins.
 
-To change someone's role, go to **Staff and pay**, **Staff**, open the person and choose their access level.
+To change someone's role, go to **Team, Staff & pay**, open the person and choose their **Access level**.
+
+---
+id: staff
+title: Adding and managing staff
+category: Getting started
+summary: Add someone to your team, how they sign in, and setting their pay rate.
+keywords: add staff, invite, new instructor, team, sign in, staff sign-in, no password, code, resend, remove staff, pay rate, per class, per client, tiered, hourly, salary
+---
+**Team, Staff & pay** lists everyone on your team, what they can do, how they're paid, and what they've earned so far this pay period.
+
+**Adding someone:** choose **+ Add staff**, enter their name and email, and choose what they can do (Instructor, Front of House, or Admin; only the owner adds admins). They get an email telling them to go to the studio app and sign in with that email address. Each time they sign in we email them a 6-digit code, so there's no password to set or forget.
+
+- Until they first sign in, they're listed under **Added, not signed in yet**. **Resend email** sends it again.
+- Use a different email from any client account they have: staff need their own sign-in.
+
+**Open someone** to:
+
+- change their **Access level**, or **Take off the team** (their past classes and pay records stay; they lose access straight away);
+- see their pay this period, their current rate, rates starting later, and earlier rates;
+- **Change pay rate**: per class, per client (with an optional base and minimum), tiered by class size, hourly, or a salary. A rate can be their usual one or for particular classes, and starts from a date you choose. Past classes keep the rate that applied on the day. The example shows what a class would pay.
+
+Bank details aren't kept: pay through your bank or payroll provider.
 
 ---
 id: first-sign-in

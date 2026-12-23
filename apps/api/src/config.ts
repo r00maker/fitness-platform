@@ -48,6 +48,8 @@ const envSchema = z
     META_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v21.0"),
     /** The client app's web address (used for referral links and buttons in emails). */
     PUBLIC_APP_URL: z.string().url().default("http://localhost:5173"),
+    /** The studio app's web address (where the team signs in): staff invites point here. */
+    STUDIO_APP_URL: z.string().url().default("https://app.skedoo.io"),
     /**
      * Support assistant (Claude API). One key for the whole platform, kept on the server only.
      * Without it, the assistant says it isn't set up yet; everything else works as normal.

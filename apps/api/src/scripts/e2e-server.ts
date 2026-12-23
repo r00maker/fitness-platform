@@ -13,6 +13,7 @@ process.env.RATE_LIMITS_OFF = "true";
 process.env.AUTH_DEV_SECRET ||= "e2e-secret-e2e-secret-e2e-secret-0123456789";
 process.env.CORS_ORIGINS = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
 process.env.PUBLIC_APP_URL = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
+process.env.STUDIO_APP_URL = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
 
 const { loadConfig } = await import("../config.js");
 const { createDb } = await import("../db/client.js");

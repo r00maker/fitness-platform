@@ -38,6 +38,7 @@ const I = {
   copy: <><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8" /></>,
   pin: <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></>,
   sliders: <path d="M5 4v6M5 14v6M12 4v3M12 11v9M19 4v9M19 17v3M3 10h4M10 7h4M17 13h4" />,
+  badge: <><rect x="4" y="5" width="16" height="15" rx="2" /><circle cx="12" cy="11" r="2.6" /><path d="M8 17.5a4 4 0 0 1 8 0M9.5 5V3.5h5V5" /></>,
   pack: <><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" /><path d="M4 8.5 12 13l8-4.5M12 13v7" /></>,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
@@ -95,6 +96,12 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="navgrp">
             <h3>Clients &amp; sales</h3>
             {sales.map((n) => <NavLink key={n.to} to={n.to} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>)}
+          </div>
+        )}
+        {sales.length > 0 && (
+          <div className="navgrp">
+            <h3>Team</h3>
+            <NavLink to="/team" className="navitem"><Icon name="badge" />Staff &amp; pay</NavLink>
           </div>
         )}
         {sales.length > 0 && (

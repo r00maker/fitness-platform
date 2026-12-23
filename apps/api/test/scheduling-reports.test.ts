@@ -7,6 +7,7 @@ import { deliverPending } from "../src/modules/notifications/deliver.js";
 import { autoCancelDue } from "../src/modules/sessions/service.js";
 import { sales as salesReport } from "../src/modules/reports/routes.js";
 import { getOrg } from "../src/modules/sessions/context.js";
+import { render } from "../src/modules/notifications/templates.js";
 import { app, caller, config, dayOffset, db, outbox, person, pool, reset, studio, tokenFor } from "./helpers.js";
 
 beforeEach(reset);
@@ -95,25 +96,25 @@ describe("deleting class types", () => {
 });
 
 describe("staff invites", () => {
-  it("adds a staff member by email; they set their password from the link", async () => {
+  it("adds a staff member by email; they sign in to the studio app with that email", async () => {
     const { s } = await setup();
     const r = await s.owner.call("POST", "/staff/invites", { email: "Mia.Wong@Example.com", firstName: "Mia", lastName: "Wong", role: "instructor" });
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(r.body).toMatchObject({ email: "mia.wong@example.com", role: "instructor", status: "invited" });
     const mail = await outbox("staff.invite");
     expect(mail.map((m) => m.channel)).toEqual(["email"]);
-    const link = (mail[0]!.data as { link: string }).link;
-    expect(link).toMatch(/\/staff-invite\/[a-f0-9]{48}$/);
-    const token = link.split("/").pop()!;
-    expect((await s.owner.call("GET", "/staff/team")).body.find((x: { email: string }) => x.email === "mia.wong@example.com")).toMatchObject({ status: "invited", roleLabel: "Instructor" });
+    const data = mail[0]!.data as Record<string, unknown>;
+    // The email points to the studio app: sign in with this email and the code sent to it (no password).
+    expect(data.link).toBe("https://app.skedoo.io");
+    expect(render("staff.invite", data).body).toMatch(/go to https:\/\/app\.skedoo\.io and sign in with this email address, mia\.wong@example\.com\. We'll email you a 6-digit code: there's no password to set\./);
+    expect((await s.owner.call("GET", "/staff/team")).body.find((x: { email: string }) => x.email === "mia.wong@example.com")).toMatchObject({ status: "invited", roleLabel: "Instructor", invitedAt: expect.any(String) });
 
-    const page = await app.inject({ method: "GET", url: `/v1/public/staff-invites/${token}` });
-    expect(page.json()).toMatchObject({ studio: "Test Studio", firstName: "Mia", email: "mia.wong@example.com", roleLabel: "Instructor" });
-    expect((await app.inject({ method: "POST", url: `/v1/public/staff-invites/${token}/accept` })).json()).toEqual({ accepted: true });
-    expect((await app.inject({ method: "POST", url: `/v1/public/staff-invites/${token}/accept` })).statusCode).toBe(404);
-    expect((await s.owner.call("GET", "/staff/team")).body.find((x: { email: string }) => x.email === "mia.wong@example.com").status).toBe("active");
-    // Signed in, she's an instructor.
+    // Her first time in the studio app counts as accepting.
     const mia = caller(await tokenFor(r.body.id, s.orgId));
+    expect((await mia("GET", "/me/studios")).body.studios).toMatchObject([{ id: s.orgId, role: "instructor" }]);
+    expect((await s.owner.call("GET", "/staff/team")).body.find((x: { email: string }) => x.email === "mia.wong@example.com").status).toBe("active");
+    expect((await s.owner.call("POST", `/staff/${r.body.id}/resend-invite`)).body.error.code).toBe("already_accepted");
+    // Signed in, she's an instructor.
     expect((await mia("GET", "/me/teaching")).status).toBe(200);
 
     // Removing her takes access away straight away.
@@ -131,7 +132,6 @@ describe("staff invites", () => {
     expect((await admin.call("DELETE", `/staff/${s.owner.id}`)).status).toBe(403);
     expect((await admin.call("DELETE", `/staff/${admin.id}`)).status).toBe(400);
     expect((await s.ana.call("POST", "/staff/invites", { email: "z@example.com", firstName: "Z", lastName: "Z", role: "instructor" })).status).toBe(403);
-    expect((await app.inject({ method: "GET", url: `/v1/public/staff-invites/${"0".repeat(48)}` })).statusCode).toBe(404);
   });
 });
 

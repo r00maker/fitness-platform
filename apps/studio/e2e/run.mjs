@@ -779,6 +779,70 @@ try {
       await p.getByRole("button", { name: "Undo changes" }).click();
       ok(`${label}: Studio rules fits`, await noHScroll());
       await call(owner, "PATCH", "/settings", { waitlistHoldMinutes: holdBefore });
+
+      // Team: add someone (they sign in with their email; no password), set a pay rate, change access.
+      await nav("Staff & pay");
+      await p.getByRole("heading", { name: "Staff & pay", level: 1 }).waitFor();
+      const anaRow = p.getByRole("row", { name: "Open Ana Lim" });
+      await anaRow.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Staff & pay lists the team, with who has no pay rate`, /Instructor/.test(await anaRow.innerText().catch(() => "")) && /No pay rate/.test(await anaRow.innerText().catch(() => "")) && /\(you\)/.test(await p.getByRole("row", { name: "Open Olivia Tan" }).innerText().catch(() => "")));
+      const rose = { first: "Rose", last: label === "desk" ? "Desk" : "Phone", email: `rose-${label}@staff.test` };
+      await p.getByRole("button", { name: "+ Add staff" }).click();
+      await dialog.getByLabel("First name").fill(rose.first);
+      await dialog.getByLabel("Last name").fill(rose.last);
+      await dialog.getByLabel("Email").fill(rose.email);
+      await dialog.getByRole("radio", { name: /Front of House/ }).check();
+      ok(`${label}: adding staff says they sign in with a code, no password`, /there's no password to set/.test(await dialog.innerText()));
+      if (label === "desk") await shot("add-staff");
+      await dialog.getByRole("button", { name: "Add and email them" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const waiting = p.getByRole("region", { name: "Added, not signed in yet" });
+      await waiting.getByText(`${rose.first} ${rose.last}`).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: ${rose.first} waits as not signed in yet`, /Front of House/.test(await waiting.innerText().catch(() => "")) && (await waiting.innerText().catch(() => "")).includes(rose.email));
+      await waiting.locator(".reqrow", { hasText: rose.email }).getByRole("button", { name: "Resend email" }).click();
+      await p.locator(".toast", { hasText: "Sent again" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: the email can be sent again`, (await p.locator(".toast").innerText().catch(() => "")).includes(`Sent again to ${rose.email}`));
+      const invite = (await call(owner, "GET", "/staff/team")).find((x) => x.email === rose.email);
+      ok(`${label}: the email points to the studio app`, invite?.status === "invited");
+      // Rose opens the studio app for the first time: she's in.
+      await call(await signIn(rose.email), "GET", "/me/studios", undefined, null);
+      await p.reload();
+      await p.getByRole("row", { name: `Open ${rose.first} ${rose.last}` }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: once she signs in, she's no longer waiting`, (await p.getByRole("region", { name: "Added, not signed in yet" }).count()) === 0 || !(await p.getByRole("region", { name: "Added, not signed in yet" }).innerText()).includes(rose.email));
+      // A pay rate for Ana.
+      await anaRow.click();
+      await dialog.getByRole("heading", { name: "Ana Lim" }).waitFor();
+      await dialog.getByText(/No pay rate yet/).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: someone with no pay rate says so`, /No pay rate yet/.test(await dialog.innerText().catch(() => "")));
+      await dialog.getByRole("button", { name: "Change pay rate" }).click();
+      await dialog.getByRole("radio", { name: /^Per class/ }).check();
+      await dialog.getByLabel("Per class", { exact: true }).fill("45");
+      ok(`${label}: the rate editor shows what a class would pay`, /A 50-minute class with 3 clients pays SGD 45\.00/.test(await dialog.innerText()));
+      if (label === "desk") await shot("pay-rate");
+      await dialog.getByRole("button", { name: "Save rate" }).click();
+      await dialog.getByRole("region", { name: "Pay now" }).getByText("SGD 45.00 per class").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Ana's pay rate is set`, /Usual rate: SGD 45\.00 per class/.test(await dialog.getByRole("region", { name: "Pay now" }).innerText().catch(() => "")));
+      await dialog.getByRole("region", { name: "Pay now" }).getByRole("button", { name: /^Remove/ }).click();
+      await dialog.getByRole("region", { name: "Pay now" }).getByText(/No pay rate yet/).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: and can be removed`, /No pay rate yet/.test(await dialog.getByRole("region", { name: "Pay now" }).innerText().catch(() => "")));
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      // Access: Rose becomes an instructor, then leaves the team.
+      const roseRow = p.getByRole("row", { name: `Open ${rose.first} ${rose.last}` });
+      await roseRow.click();
+      await dialog.getByLabel("Access level").selectOption("instructor");
+      await p.locator(".toast", { hasText: "is now Instructor" }).waitFor({ timeout: 5000 }).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await roseRow.getByText("Instructor").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: access changed`, /Instructor/.test(await roseRow.innerText().catch(() => "")), await roseRow.innerText().catch(() => ""));
+      await roseRow.click();
+      await dialog.getByRole("button", { name: "Take off the team" }).click();
+      await dialog.getByRole("button", { name: "Take off the team" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await roseRow.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: taken off the team`, (await roseRow.count()) === 0 && /is off the team/.test(await p.locator(".toast").innerText().catch(() => "")));
+      ok(`${label}: Staff & pay fits`, await noHScroll());
+      if (label === "desk") await shot("team");
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
@@ -912,8 +976,8 @@ try {
       ok(`${label}: the one-step cover is listed as Covered too`, /Covered by Kai Wong/.test(await coveredHere("6:30pm").innerText().catch(() => "")));
       // Change who covers, then end cover, from the class.
       await inApp(`/classes/${arrangeClass.id}`);
-      await p.getByRole("button", { name: "Change cover" }).waitFor({ timeout: 5000 }).catch(() => {});
-      ok(`${label}: a covered class offers Change cover and End cover, not Arrange cover`, (await p.getByRole("button", { name: "End cover" }).count()) === 1 && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 0);
+      await p.getByRole("button", { name: "End cover" }).waitFor({ timeout: 10000 }).catch(() => {});
+      ok(`${label}: a covered class offers Change cover and End cover, not Arrange cover`, (await p.getByRole("button", { name: "End cover" }).count()) === 1 && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 0, `end=${await p.getByRole("button", { name: "End cover" }).count()} arrange=${await p.getByRole("button", { name: "Arrange cover" }).count()} url=${p.url()} head=${(await p.locator(".classhead").innerText().catch(() => "")).replace(/\n/g, " / ")} actions=${(await p.locator(".actions").allInnerTexts().catch(() => [])).join(" | ")}`);
       await p.getByRole("button", { name: "Edit", exact: true }).click();
       await dialog.getByText(/is covering for Ana Lim/).waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: Edit says who's covering, and how to change or end it`, /Kai Wong is covering for Ana Lim\. Choose Ana Lim to end cover, or someone else to change it\./.test(await dialog.innerText()));

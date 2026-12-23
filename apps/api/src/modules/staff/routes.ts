@@ -1,8 +1,8 @@
 /**
- * Staff accounts. Owners and admins add staff by email; the new person gets an email with a link
- * to set their password. Passwords never pass through us: the link opens the app's "set your
- * password" page, which creates the sign-in with the studio's sign-in provider (Clerk, Auth0, ...)
- * for that email, then marks the invite accepted here. No 2FA is required for staff.
+ * Staff accounts. Owners and admins add staff by email; the new person gets an email pointing to
+ * the studio app, where they sign in with that email address and a code emailed to them (there's
+ * no password to set). Their account is linked to that sign-in the first time (lib/identity.ts),
+ * and the invite counts as accepted when they first open the app (GET /me/studios).
  *
  * Safeguards: only the owner adds or removes admins; nobody can remove the owner or themselves;
  * invite links are random, stored only as a hash, single-use and expire after 7 days.
@@ -26,10 +26,9 @@ import { getOrg } from "../sessions/context.js";
 const INVITE_DAYS = 7;
 const STAFF_ROLES = ["owner", "admin", "front_desk", "instructor"] as const;
 const userParam = z.object({ userId: schemas.id });
-const tokenParam = z.object({ token: z.string().regex(/^[a-f0-9]{48}$/) });
 const roleLabel = (r: string) => OPTION_LABELS.role[r as keyof typeof OPTION_LABELS.role] ?? r;
 
-/** Create a fresh invite link and email it. Earlier links for this person stop working. (Also used by HQ to invite a new studio's owner.) */
+/** Record a fresh invite and email it, pointing to the studio app. (Also used by HQ to invite a new studio's owner.) */
 export async function sendStaffInvite(tx: DbOrTx, appUrl: string, orgId: string, userId: string, role: string, invitedBy: string | null) {
   const [u] = await tx.select().from(users).where(eq(users.id, userId));
   const [org] = await tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, orgId));
@@ -40,14 +39,14 @@ export async function sendStaffInvite(tx: DbOrTx, appUrl: string, orgId: string,
   await tx.insert(staffInvites).values({ orgId, userId, email: u!.email, role: role as never, tokenHash: sha256(token), expiresAt, invitedBy });
   await notify(tx, {
     orgId, userIds: [userId], template: "staff.invite", channels: ["email"],
-    data: { firstName: u!.firstName, email: u!.email, studioName: org!.name, invitedBy: by ? `${by.first} ${by.last}` : invitedBy ? "The studio" : "Our team", roleLabel: roleLabel(role).toLowerCase(), link: `${appUrl}/staff-invite/${token}` },
+    data: { firstName: u!.firstName, email: u!.email, studioName: org!.name, invitedBy: by ? `${by.first} ${by.last}` : invitedBy ? "The studio" : "Our team", roleLabel: roleLabel(role).toLowerCase(), link: appUrl },
   });
   return expiresAt;
 }
 
 export async function staffRoutes(app: FastifyInstance) {
   const { db, config } = app;
-  const appUrl = config.PUBLIC_APP_URL.replace(/\/$/, "");
+  const appUrl = config.STUDIO_APP_URL.replace(/\/$/, "");
 
   const sendInvite = (tx: DbOrTx, orgId: string, userId: string, role: string, invitedBy: string) => sendStaffInvite(tx, appUrl, orgId, userId, role, invitedBy);
 
@@ -71,8 +70,9 @@ export async function staffRoutes(app: FastifyInstance) {
           return {
             ...r,
             roleLabel: roleLabel(r.role),
-            status: accepted || !mine.length ? "active" : pending && pending.expiresAt > new Date() ? "invited" : "invite_expired",
-            inviteExpiresAt: pending?.expiresAt ?? null,
+            // Invited: they haven't opened the studio app yet.
+            status: accepted || !mine.length ? "active" : "invited",
+            invitedAt: pending?.createdAt ?? null,
           };
         });
     });
@@ -145,32 +145,5 @@ export async function staffRoutes(app: FastifyInstance) {
       });
       return reply.code(204).send();
     });
-  });
-
-  // --- Public: the "set your password" page --------------------------------------------
-  const findInvite = async (token: string) => {
-    const [i] = await db.select().from(staffInvites).where(eq(staffInvites.tokenHash, sha256(token)));
-    return i;
-  };
-  /** What the set-password page shows. Only someone with the emailed link can see it. */
-  app.get("/public/staff-invites/:token", { config: { public: true, rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
-    const { token } = parse(tokenParam, req.params);
-    const i = await findInvite(token);
-    if (!i || i.acceptedAt) throw notFound("invite");
-    if (i.expiresAt <= new Date()) throw conflict("invite_expired", "This link has expired. Ask the studio to send a new one.");
-    const [u] = await db.select({ firstName: users.firstName }).from(users).where(eq(users.id, i.userId));
-    const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, i.orgId));
-    // userId lets the app create the sign-in with the provider linked to this account.
-    return { studio: org!.name, firstName: u!.firstName, email: i.email, role: i.role, roleLabel: roleLabel(i.role), userId: i.userId, orgId: i.orgId };
-  });
-  /** Called by the app once the password has been set with the sign-in provider. Single use. */
-  app.post("/public/staff-invites/:token/accept", { config: { public: true, rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (req) => {
-    const { token } = parse(tokenParam, req.params);
-    const i = await findInvite(token);
-    if (!i || i.acceptedAt) throw notFound("invite");
-    if (i.expiresAt <= new Date()) throw conflict("invite_expired", "This link has expired. Ask the studio to send a new one.");
-    await db.update(staffInvites).set({ acceptedAt: new Date() }).where(eq(staffInvites.id, i.id));
-    await audit(db, { orgId: i.orgId, actorId: i.userId, action: "staff.invite_accepted", entityType: "user", entityId: i.userId });
-    return { accepted: true };
   });
 }
