@@ -822,6 +822,7 @@ try {
       await dialog.getByRole("button", { name: "Save rate" }).click();
       await dialog.getByRole("region", { name: "Pay now" }).getByText("SGD 45.00 per class").waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: Ana's pay rate is set`, /Usual rate: SGD 45\.00 per class/.test(await dialog.getByRole("region", { name: "Pay now" }).innerText().catch(() => "")));
+      ok(`${label}: small Remove and Take off the team buttons are text, not filled red`, await dialog.evaluate((el) => [...el.querySelectorAll(".btn.ghost.danger")].every((b) => getComputedStyle(b).backgroundColor === "rgba(0, 0, 0, 0)")));
       await dialog.getByRole("region", { name: "Pay now" }).getByRole("button", { name: /^Remove/ }).click();
       await dialog.getByRole("region", { name: "Pay now" }).getByText(/No pay rate yet/).waitFor({ timeout: 5000 }).catch(() => {});
       ok(`${label}: and can be removed`, /No pay rate yet/.test(await dialog.getByRole("region", { name: "Pay now" }).innerText().catch(() => "")));
