@@ -96,9 +96,17 @@ id: inbox
 title: The inbox: WhatsApp and email
 category: Growth
 summary: Read and reply to clients' WhatsApp messages and emails in one place.
-keywords: inbox, whatsapp, email, gmail, outlook, messages, reply to client, communication, chat, dm
+keywords: inbox, whatsapp, email, gmail, outlook, messages, reply to client, communication, chat, dm, template, 24 hours, reply window, assign, connect whatsapp
 ---
-**Communication, Inbox** brings WhatsApp messages and emails from clients into one place. Filter by **All**, **WhatsApp** or **Email**.
+**Inbox** (under **Day to day**, for owners, admins and Front of House) brings WhatsApp messages and emails from clients into one place. Show **Open**, **Assigned to me**, **Closed** or **All**, and search by name, number or what was said.
 
-- **Email:** an owner or admin connects the studio's Gmail (or Google Workspace) or Outlook (or Microsoft 365) account under **Communication, Settings**, by signing in with Google or Microsoft. Replies go from that address, in the same thread.
-- **WhatsApp** works alongside the WhatsApp Business app on your phone. Before using it, choose how messages are paid for under Communication, Settings. Replies within 24 hours of a client's message are free; Meta charges for some other messages.
+- **Reply** in the box under a conversation. On WhatsApp, replies are free for 24 hours after the client's last message, and the box says until when. After that, WhatsApp only allows one of your approved templates: choose **Send a template…**, fill in its blanks, and you're told what Meta charges before it goes. Emails reply from your connected mailbox, in the same thread.
+- **Assign** a conversation to someone on the team, and **Close** it when it's dealt with. It opens again if they write in.
+- **+ New** starts a conversation with a client: an email, or a WhatsApp template (a client who hasn't written in can only get a template). Marketing templates only go to clients who agreed to WhatsApp marketing.
+- **Templates** (owners and admins): your approved WhatsApp templates. **Fetch from WhatsApp** brings them in; you can also add one by hand, exactly as it was approved.
+- **Settings** (owners and admins), in order:
+  1. **How Meta is paid.** Add a payment method for your WhatsApp account in Meta's WhatsApp Manager, tick the box and choose **Pay Meta directly**. Nothing is sent on WhatsApp until this is done.
+  2. **WhatsApp.** **Connect WhatsApp** opens Meta's sign-up window: sign in with the Facebook account that manages your business and choose your number. Tick **Keep using the WhatsApp Business app on our phone too** to carry on using the phone app; messages sent from it show here too.
+  3. **Email.** **Connect Gmail** or **Connect Outlook** signs in with Google or Microsoft. Your mailbox keeps working as normal.
+
+  **Disconnect…** asks first. Past messages stay either way.

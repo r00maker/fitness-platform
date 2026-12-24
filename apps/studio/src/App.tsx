@@ -19,6 +19,7 @@ import { Fees } from "./pages/Fees";
 import { Leads } from "./pages/Leads";
 import { Shop } from "./pages/Shop";
 import { Pickups } from "./pages/Pickups";
+import { Inbox } from "./pages/Inbox";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 
@@ -51,6 +52,7 @@ function Gate() {
         {manager && <Route path="/leads" element={<Leads />} />}
         {manager && <Route path="/shop" element={<Shop />} />}
         {(manager || studio.role === "front_desk") && <Route path="/pickups" element={<Pickups />} />}
+        {(manager || studio.role === "front_desk") && <Route path="/inbox" element={<Inbox />} />}
         {(studio.role === "instructor" || studio.role === "front_desk") && <Route path="/my-pay" element={<MyPay />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

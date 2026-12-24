@@ -201,9 +201,9 @@ Instructors ask for cover from their class ("Ask for cover"). The request goes t
 
 ## Communication
 
-Read and reply to WhatsApp messages and emails from clients in one inbox. Filter by **All**, **WhatsApp** or **Email**. To bring in email, an owner or admin connects the studio's **Gmail** (or Google Workspace) or **Outlook** (or Microsoft 365) account under Communication, Settings, by signing in with Google or Microsoft. Replies go from that address, in the same email thread. Other email providers aren't supported yet.
+Read and reply to WhatsApp messages and emails from clients in one inbox (**Inbox**, under Day to day). To bring in email, an owner or admin connects the studio's **Gmail** (or Google Workspace) or **Outlook** (or Microsoft 365) account under **Inbox, Settings**, by signing in with Google or Microsoft. Replies go from that address, in the same email thread. Other email providers aren't supported yet.
 
-WhatsApp works alongside the WhatsApp Business app on your phone. Meta charges for some messages (marketing templates always; service updates outside 24 hours of the client's last message). Before using it, an owner or admin chooses how messages are paid for under Communication, Settings: pay Meta directly, or buy message credits. Replies within 24 hours of a client's message are free.
+WhatsApp works alongside the WhatsApp Business app on your phone. Meta charges for some messages (marketing templates always; service updates outside 24 hours of the client's last message). Before using it, an owner or admin chooses how messages are paid for under **Inbox, Settings**: pay Meta directly, or buy message credits (once offered). Replies within 24 hours of a client's message are free.
 
 ## Reviews
 

@@ -55,7 +55,7 @@ describe("email in the Communication inbox", () => {
     fakeGmail([]);
     const { cb, state } = await connect(s);
     expect(cb.statusCode).toBe(302);
-    expect(cb.headers.location).toBe("http://localhost:5173/communication?email=connected");
+    expect(cb.headers.location).toBe("https://app.skedoo.io/inbox?tab=settings&email=connected");
     const [a] = await db.select().from(emailAccounts);
     expect(a).toMatchObject({ provider: "gmail", address: "hello@teststudio.com" });
     expect(a!.refreshToken.startsWith("v1:")).toBe(true);

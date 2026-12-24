@@ -344,7 +344,7 @@ export async function catalogRoutes(app: FastifyInstance) {
         flags.confirm({
           code: "delete_template",
           details: { upcoming, repeats },
-          message: `“${tpl.name}” will be deleted, so it can't be used for new classes.${used ? ` The ${used} made from it stay exactly as they are.` : " No upcoming classes use it."}`,
+          message: `“${tpl.name}” will be deleted, so it can't be used for new classes.${used ? ` The ${used} made from it ${upcoming + repeats === 1 ? "stays exactly as it is" : "stay exactly as they are"}.` : " No upcoming classes use it."}`,
         });
         await tx.update(classTemplates).set({ archivedAt: new Date() }).where(eq(classTemplates.id, id));
         await audit(tx, { orgId: req.auth.orgId, actorId: req.auth.userId, action: "template.deleted", entityType: "template", entityId: id });

@@ -93,7 +93,11 @@ describe("deleting a template", () => {
     const s = await studio();
     const tpl = (await s.owner.call("POST", "/templates", { name: "Morning Reformer", classTypeId: s.classTypeId, locationId: s.locationId, roomId: s.roomId, instructorId: s.ana.id, capacity: 12, durationMinutes: 50, startTime: "07:00" })).body;
     const one = (await s.owner.call("POST", "/sessions", { templateId: tpl.id, date: dayOffset(3) })).body;
-    await s.owner.call("POST", "/series", { templateId: tpl.id, daysOfWeek: [1], startDate: dayOffset(1), occurrences: 3 });
+    // On some dates the one-off class above lands on a Monday too; confirm the "looks like a duplicate" questions.
+    const series = { templateId: tpl.id, daysOfWeek: [1], startDate: dayOffset(1), occurrences: 3 };
+    const asked = await s.owner.call("POST", "/series", series);
+    if (asked.status === 409) expect((await s.owner.call("POST", "/series", { ...series, acknowledge: asked.body.error.flags.map((f: { code: string }) => f.code) })).status).toBe(201);
+    else expect(asked.status).toBe(201);
 
     const ask = await s.owner.call("DELETE", `/templates/${tpl.id}`, {});
     expect(ask.status).toBe(409);
@@ -118,5 +122,8 @@ describe("deleting a template", () => {
     expect((await other.owner.call("DELETE", `/templates/${tpl.id}`, { acknowledge: ["delete_template"] })).status).toBe(404);
     const unused = await s.owner.call("DELETE", `/templates/${tpl.id}`, {});
     expect(unused.body.error.message).toBe("“Evening Yoga” will be deleted, so it can't be used for new classes. No upcoming classes use it.");
+    // One class reads naturally.
+    await s.owner.call("POST", "/sessions", { templateId: tpl.id, date: dayOffset(2) });
+    expect((await s.owner.call("DELETE", `/templates/${tpl.id}`, {})).body.error.message).toBe("“Evening Yoga” will be deleted, so it can't be used for new classes. The 1 upcoming class made from it stays exactly as it is.");
   });
 });

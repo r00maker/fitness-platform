@@ -38,6 +38,8 @@ const envSchema = z
     META_VERIFY_TOKEN: z.string().min(8).optional(),
   /** Meta app id, used to finish WhatsApp sign-up (Embedded Signup) for studios. */
   META_APP_ID: z.string().regex(/^\d{5,25}$/).optional(),
+  /** The Embedded Signup configuration made in Meta's app dashboard (Facebook Login for Business). The studio app opens Meta's sign-up window with it. */
+  META_SIGNUP_CONFIG_ID: z.string().regex(/^\d{5,25}$/).optional(),
   /**
    * WhatsApp prices the platform charges studios that buy message credits, in US cents per message,
    * by country calling code and category, e.g. {"65":{"marketing":6.5,"utility":2.2}}. Copy from Meta's
