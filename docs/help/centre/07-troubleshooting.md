@@ -65,7 +65,7 @@ A **no-show fee** follows attendance until attendance locks at midnight at the e
 
 Until then, the Fees page shows the fee as **Final after midnight**, and collecting it asks you first.
 
-**A late-cancellation fee** is different: it's added when someone cancels inside the late-cancellation window, and it's final straight away. Admins can waive it under **Money, Fees**.
+**A late-cancellation fee** is different: it's added when someone cancels inside the late-cancellation window, and it's final straight away. Admins can waive it under **Clients & sales, Fees**.
 
 ---
 id: menu-missing

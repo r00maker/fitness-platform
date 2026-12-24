@@ -925,6 +925,82 @@ try {
       await popup?.close().catch(() => {});
       ok(`${label}: Reports fits`, await noHScroll());
       if (label === "desk") await shot("reports");
+
+      // Fees: two late-cancellation fees (charged by the owner's late cancel); waive one, mark the other paid.
+      await call(owner, "PATCH", "/settings", { lateCancelFeeEnabled: true, lateCancelFeeCents: 1500 });
+      const soon = (await call(owner, "GET", `/calendar?view=week&date=${today}`)).sessions.filter((x) => x.status === "scheduled" && Date.parse(x.startsAt) > Date.now() + 3600_000 && x.classType.name === "Reformer Flow");
+      const feeFor = async (clientId, i) => {
+        const b = await call(owner, "POST", "/bookings", { sessionId: soon[i].id, clientId, acknowledge: ["no_package", "late_booking", "late_cancel", "outside_booking_window", "client_double_booked"] });
+        return call(owner, "POST", `/bookings/${b.id}/cancel`, { lateCancel: true, chargeLateFee: true, acknowledge: ["late_cancel", "fee_applies", "fee_not_final"] });
+      };
+      const off = label === "desk" ? 0 : 2;
+      const f1 = await feeFor(extra.Zoe.id, off), f2 = await feeFor(extra.Leo.id, off + 1);
+      ok(`${label}: setup: two late-cancellation fees`, (await call(owner, "GET", "/fees")).filter?.((f) => f.typeLabel === "Late-cancellation fee").length >= 2, JSON.stringify([f1, f2]).slice(0, 300));
+      await nav("Fees");
+      await p.getByRole("heading", { name: "Fees", level: 1 }).waitFor();
+      const zoeFee = p.getByRole("row", { name: "Late-cancellation fee, Zoe Lee" }).first();
+      await zoeFee.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Fees lists what's to collect, with the class`, /SGD 15\.00/.test(await zoeFee.innerText().catch(() => "")) && /Reformer Flow/.test(await zoeFee.innerText().catch(() => "")) && /to collect from/.test(await p.locator(".pagehead").innerText()));
+      await zoeFee.getByRole("button", { name: "Waive…" }).click();
+      await dialog.getByLabel("Reason").fill("Unwell");
+      await dialog.getByRole("button", { name: "Waive fee" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".toast", { hasText: "Waived" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a fee is waived with a reason`, /Waived Zoe Lee's late-cancellation fee/.test(await p.locator(".toast").innerText().catch(() => "")));
+      const leoFee = p.getByRole("row", { name: "Late-cancellation fee, Leo Ng" }).first();
+      await leoFee.getByRole("button", { name: "Mark paid…" }).click();
+      await dialog.getByLabel("How they paid").selectOption("cash");
+      await dialog.getByRole("button", { name: "Mark paid" }).click();
+      await p.getByRole("alertdialog").waitFor({ timeout: 3000 }).then(() => p.getByRole("alertdialog").getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await p.locator(".toast", { hasText: "is paid" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: and another marked paid`, /Leo Ng's late-cancellation fee is paid/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await p.getByRole("button", { name: "All", exact: true }).click();
+      await p.getByText("Unwell").first().waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: All shows waived (with why) and paid fees`, (await p.locator("tbody .tag", { hasText: "Waived" }).count()) >= 1 && (await p.locator("tbody .tag", { hasText: "Paid" }).count()) >= 1 && /Unwell/.test(await p.locator("tbody").innerText()));
+      ok(`${label}: Fees fits`, await noHScroll());
+      if (label === "desk") await shot("fees");
+      await call(owner, "PATCH", "/settings", { lateCancelFeeEnabled: false });
+
+      // Leads: add a walk-in, follow up, note, not interested, follow up again, erase.
+      await nav("Leads");
+      await p.getByRole("heading", { name: "Leads", level: 1 }).waitFor();
+      const walkIn = `Wendy ${label === "desk" ? "Desk" : "Phone"}`;
+      await p.getByRole("button", { name: "+ Add lead" }).click();
+      await dialog.getByLabel("First name").fill(walkIn.split(" ")[0]);
+      await dialog.getByLabel("Last name").fill(walkIn.split(" ")[1]);
+      await dialog.getByLabel("Phone").fill("+65 9123 4500");
+      await dialog.getByLabel("Note").fill("Walked in, asked about beginners");
+      await dialog.getByRole("button", { name: "Add lead" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const lead = p.getByRole("row", { name: walkIn });
+      await lead.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a walk-in is added to follow up`, /New/.test(await lead.innerText().catch(() => "")) && /Added by the studio/.test(await lead.innerText().catch(() => "")) && /wa\.me\/6591234500/.test(await lead.locator("a").first().getAttribute("href").catch(() => "") ?? ""));
+      await lead.getByRole("button", { name: "Contacted" }).click();
+      await lead.locator(".tag", { hasText: /contacted/i }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: marked as contacted`, /^contacted$/i.test((await lead.locator(".tag").innerText().catch(() => "")).trim()) && (await lead.getByRole("button", { name: "Contacted" }).count()) === 0, await lead.innerText().catch(() => ""));
+      await lead.getByRole("button", { name: "Note" }).click();
+      await dialog.getByLabel("Note").fill("Called back, coming Saturday");
+      await dialog.getByRole("button", { name: "Save note" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await lead.getByText("Called back, coming Saturday").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a note is saved`, /Called back, coming Saturday/.test(await lead.innerText().catch(() => "")));
+      await lead.getByRole("button", { name: "Not interested" }).click();
+      await lead.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: not interested leaves the follow-up list`, (await lead.count()) === 0);
+      await p.getByRole("button", { name: /^Not interested/ }).first().click();
+      await lead.getByRole("button", { name: "Follow up again" }).click();
+      await lead.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await p.getByRole("button", { name: /^To follow up/ }).click();
+      await lead.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: and can come back to it`, (await lead.count()) === 1);
+      ok(`${label}: Leads fits`, await noHScroll());
+      if (label === "desk") await shot("leads");
+      await lead.getByRole("button", { name: "Erase" }).click();
+      await dialog.getByRole("button", { name: "Erase lead" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await lead.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: a lead can be erased`, (await lead.count()) === 0 && /is erased/.test(await p.locator(".toast").innerText().catch(() => "")));
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);

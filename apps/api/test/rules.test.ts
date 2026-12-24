@@ -175,8 +175,12 @@ describe("fees", () => {
     await s.ana.call("PUT", `/bookings/${b2.body.id}/attendance`, { attendance: "no_show" });
     const pending = await s.owner.call("GET", "/fees");
     expect(pending.body).toHaveLength(1);
-    expect(pending.body[0]).toMatchObject({ amount: "SGD 20.00", clientName: expect.stringContaining("Dev") });
+    expect(pending.body[0]).toMatchObject({ amount: "SGD 20.00", clientName: expect.stringContaining("Dev"), typeLabel: "No-show fee", className: expect.any(String), classWhen: expect.stringMatching(/^\w{3} \d{1,2} \w{3}/) });
     expect((await s.ana.call("POST", `/fees/${pending.body[0].id}/waive`, { reason: "First visit" })).status).toBe(403);
     expect((await s.owner.call("POST", `/fees/${pending.body[0].id}/waive`, { reason: "First visit" })).body.status).toBe("waived");
+    // All fees, whatever their status: the corrected one and the one just waived.
+    const all = (await s.owner.call("GET", "/fees?status=all")).body as { status: string }[];
+    expect(all.map((f) => f.status).sort()).toEqual(["waived", "waived"]);
+    expect((await s.owner.call("GET", "/fees")).body).toHaveLength(0);
   });
 });

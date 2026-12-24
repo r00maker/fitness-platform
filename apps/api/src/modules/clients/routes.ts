@@ -1,7 +1,7 @@
 /** Client directory, history and fees. Admins (and owners) only. */
 import type { FastifyInstance } from "fastify";
 import { and, count, desc, eq, ilike, inArray, isNull, max, or, sql } from "drizzle-orm";
-import { FEE_STATUSES, schemas } from "@studio/shared";
+import { FEE_STATUSES, OPTION_LABELS, schemas } from "@studio/shared";
 import { z } from "zod";
 import { bookings, classSessions, classTypes, clientPackageMembers, clientPackages, fees, memberships, users } from "../../db/schema.js";
 import { audit } from "../../lib/audit.js";
@@ -20,7 +20,7 @@ import { packageState } from "../packages/service.js";
 import { waiverHistory, waiverStatuses } from "./waivers.js";
 
 const idParam = z.object({ id: schemas.id });
-const feeQuery = z.object({ status: z.enum(FEE_STATUSES).optional() });
+const feeQuery = z.object({ status: z.enum([...FEE_STATUSES, "all"]).optional() });
 const overviewQuery = z.object({
   q: z.string().trim().max(100).optional(),
   tagId: schemas.id.optional(),
@@ -154,22 +154,39 @@ export async function clientRoutes(app: FastifyInstance) {
     };
   });
 
+  /** Fees to collect (or ?status=waived, charged or all), with the class each one is for. */
   app.get("/fees", async (req) => {
     const { status } = parse(feeQuery, req.query);
+    const org = await getOrg(db, req.auth.orgId);
     const rows = await db
-      .select({ fee: fees, firstName: users.firstName, lastName: users.lastName })
+      .select({ fee: fees, firstName: users.firstName, lastName: users.lastName, className: classTypes.name, startsAt: classSessions.startsAt })
       .from(fees)
       .innerJoin(users, eq(users.id, fees.clientId))
-      .where(and(eq(fees.orgId, req.auth.orgId), inArray(fees.status, status ? [status] : ["pending"])))
+      .leftJoin(bookings, eq(bookings.id, fees.bookingId))
+      .leftJoin(classSessions, eq(classSessions.id, bookings.sessionId))
+      .leftJoin(classTypes, eq(classTypes.id, classSessions.classTypeId))
+      .where(and(eq(fees.orgId, req.auth.orgId), status === "all" ? undefined : inArray(fees.status, status ? [status] : ["pending"])))
       .orderBy(desc(fees.createdAt))
       .limit(500);
     const now = new Date();
+    const when = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: org.timezone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(d).replace(",", "");
     return Promise.all(
       rows.map(async (r) => {
         // No-show fees follow attendance until it locks at midnight after the class; others are final straight away.
         const f = r.fee.status === "pending" ? await feeFinalAt(db, req.auth.orgId, r.fee) : null;
         const final = !f || now >= f.at;
-        return { ...r.fee, amount: money(r.fee.amountCents, r.fee.currency), clientName: `${r.firstName} ${r.lastName}`, final, finalAt: f?.at.toISOString() ?? null, finalNote: final ? null : `Can still change until ${f!.text} (if attendance is corrected)` };
+        return {
+          ...r.fee,
+          amount: money(r.fee.amountCents, r.fee.currency),
+          typeLabel: OPTION_LABELS.feeType[r.fee.type],
+          clientName: `${r.firstName} ${r.lastName}`,
+          /** The class it's for, e.g. "Reformer Flow, Tue 22 Dec 7:00 pm" (none for package fees). */
+          className: r.className ?? null,
+          classWhen: r.startsAt ? when(r.startsAt) : null,
+          final,
+          finalAt: f?.at.toISOString() ?? null,
+          finalNote: final ? null : `Can still change until ${f!.text} (if attendance is corrected)`,
+        };
       }),
     );
   });
