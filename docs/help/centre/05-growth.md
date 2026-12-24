@@ -41,12 +41,19 @@ category: Growth
 summary: How the studio is doing, compared with the period before, and exporting the numbers.
 keywords: reports, analytics, stats, numbers, revenue, attendance rate, fill rate, export, csv, pdf, spreadsheet, accountant, locations compared
 ---
-**Reports** has tabs: Overview, Sales, Classes, Clients, Conversion and Instructors. Each number is compared with the period before.
+**Growth, Reports** has tabs: **Overview**, **Sales**, **Classes**, **Instructors**, **Clients** and **Conversion**. Choose the last 7, 30 or 90 days, or the last 12 months, at the top. Each number is compared with the same length of time before, with whether that's good or bad and a line on what it means.
+
+- **Overview:** how the studio is doing, and anything worth knowing.
+- **Sales:** money in each week or month, where it came from, and the best-selling packages. **See the numbers** under the chart lists them.
+- **Classes:** how full each class was, when classes are busiest (days against mornings, afternoons and evenings), your fullest and quietest regular classes, and cancellations.
+- **Instructors:** classes, appointments, covers, how full and no-shows for everyone who teaches. Click someone for their own trend, classes and regulars.
+- **Clients:** regulars you might be losing (with a link to each), and who comes most.
+- **Conversion:** new clients who bought a package, first-timers who came back, and leads by where they came from.
 
 ![Reports: each number against the period before, with Export at the top right.](img/reports.webp)
 
-- **Zoom in** (on the Classes tab) narrows everything to a class type, location, instructor, days of the week or time of day.
-- **Export** (top right) gives you either **Raw data (CSV)**, every row behind the numbers for a spreadsheet or your accountant, or a **Visual report**, a one-page summary to print or save as a PDF. Both follow the tab, period and zoom you're looking at. Client exports never include contact details.
+- **Narrow it down** (on the Classes tab): a class, location, instructor or time of day.
+- **Download CSV** gives every row behind the numbers, for a spreadsheet or your accountant. **Print summary** opens a one-page summary to print or save as a PDF. Both follow the tab, period and filters you're looking at. Client exports never include contact details.
 - **Locations** (Signature) shows every location side by side.
 
 ---

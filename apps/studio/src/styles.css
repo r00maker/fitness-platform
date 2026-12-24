@@ -571,3 +571,34 @@ h3.sub { font-size: 14px; margin: 6px 0 4px; }
 .paycard .ph .rates { font-size: 12.5px; }
 .paycard .ph .num { text-align: right; white-space: nowrap; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
+
+/* Reports. One series in one colour, checked for the lightness band, chroma and 3:1 contrast on each surface. */
+:root { --chart: #0e8f7a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chart: #2ea590; } }
+.rtabs { align-self: flex-start; flex-wrap: wrap; }
+.rper { margin: 0; }
+.rkpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.rkpis .kpi small:last-child { line-height: 1.4; }
+.rgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; align-items: start; }
+.rgrid .wide { grid-column: 1 / -1; }
+.hbars { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hbars li { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
+.hbars .hl { display: flex; flex-direction: column; min-width: 0; }
+.hbars .hl small { color: var(--muted); font-size: 11.5px; }
+.hbars .ht { height: 14px; display: flex; align-items: center; }
+.hbars .hb { display: block; height: 14px; background: var(--chart); border-radius: 0 4px 4px 0; }
+.hbars .hv { font-variant-numeric: tabular-nums; text-align: right; min-width: 52px; }
+.cols { display: flex; align-items: flex-end; gap: 2px; height: 180px; padding-top: 18px; border-bottom: 1px solid var(--line); }
+.cols .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.cols .cb { width: min(24px, 80%); background: var(--chart); border-radius: 4px 4px 0 0; }
+.cols .cv { position: absolute; top: -16px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.cols .cl { position: absolute; bottom: -20px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+.cols .col:hover .cb { opacity: .8; }
+details.nums { margin-top: 26px; }
+details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.heat { border-collapse: separate; border-spacing: 2px; font-size: 12.5px; width: 100%; }
+.heat th { font-weight: 500; color: var(--muted); font-size: 11.5px; text-align: center; }
+.heat th[scope="row"] { text-align: left; width: 44px; }
+.heat td { text-align: center; padding: 8px 4px; border-radius: 4px; background: var(--sunk); color: var(--muted); }
+.heat td.on { background: color-mix(in srgb, var(--chart) calc(var(--a) * 100%), var(--surface)); color: var(--fg); font-weight: 600; }
+@media (max-width: 700px) { .cols .cl { display: none; } }

@@ -885,6 +885,46 @@ try {
       if (label === "desk") await shot("payroll");
       await fetch(`${API}/v1/pay-rates/${rate.id}`, { method: "DELETE", headers: { authorization: `Bearer ${owner}`, "x-studio-id": orgId } });
       await call(owner, "PATCH", "/settings", { instructorsSeeOwnPay: true });
+
+      // Reports: each tab, narrowing Classes, one instructor, the period, the CSV and the summary.
+      await nav("Reports");
+      await p.getByRole("heading", { name: "Reports", level: 1 }).waitFor();
+      await p.locator(".rkpis .kpi").first().waitFor({ timeout: 10000 }).catch(() => {});
+      ok(`${label}: Reports opens on the overview, with each number against the period before`, (await p.locator(".rkpis .kpi").count()) >= 3 && /Last 30 days, compared with the 30 days before/.test(await p.locator(".rper").innerText().catch(() => "")));
+      await p.getByLabel("Period").selectOption("90");
+      await p.getByText(/Last 90 days, compared with/).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the period can change`, /Last 90 days, compared with the 90 days before/.test(await p.locator(".rper").innerText().catch(() => "")));
+      await p.getByRole("button", { name: "Sales", exact: true }).click();
+      await p.getByRole("region", { name: "Where the money came from" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Sales shows money over time and where it came from`, (await p.locator(".cols .col").count()) >= 1 && /Packages and memberships/.test(await p.getByRole("region", { name: "Where the money came from" }).innerText().catch(() => "")) && /5-class pack/.test(await p.getByRole("region", { name: "Best-selling packages" }).innerText().catch(() => "")));
+      if (label === "desk") await shot("reports-sales");
+      await p.getByRole("button", { name: "Classes", exact: true }).click();
+      await p.getByRole("region", { name: "When classes are busiest" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Classes shows how full each class was and when it's busiest`, (await p.locator(".heat td.on").count()) >= 1 && /Mat Pilates/.test(await p.getByRole("region", { name: "How full each class was" }).innerText().catch(() => "")));
+      await p.getByLabel("Class", { exact: true }).selectOption({ label: "Reformer Flow" });
+      await p.getByRole("region", { name: "How full each class was" }).getByText("Mat Pilates").waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: Classes can be narrowed to one class`, !/Mat Pilates/.test(await p.getByRole("region", { name: "How full each class was" }).innerText().catch(() => "x Mat Pilates")));
+      if (label === "desk") await shot("reports-classes");
+      await p.getByRole("button", { name: "Instructors", exact: true }).click();
+      await p.getByRole("row", { name: "Open Ana Lim" }).waitFor({ timeout: 8000 }).catch(() => {});
+      await p.getByRole("row", { name: "Open Ana Lim" }).click();
+      await p.getByRole("heading", { name: "Ana Lim", level: 2 }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: one instructor in detail`, (await p.locator(".rkpis .kpi", { hasText: "Classes taught" }).count()) === 1 && (await p.getByRole("region", { name: "Their regulars" }).count()) === 1);
+      await p.getByRole("button", { name: "‹ Everyone who teaches" }).click();
+      await p.getByRole("button", { name: "Clients", exact: true }).click();
+      await p.getByRole("region", { name: "Regulars you might be losing" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Clients shows who's coming back`, (await p.getByRole("region", { name: "Most visits" }).count()) === 1);
+      await p.getByRole("button", { name: "Conversion", exact: true }).click();
+      await p.getByRole("region", { name: "Leads by where they came from" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Conversion shows leads by source`, (await p.locator(".rkpis .kpi", { hasText: "New clients who bought a package" }).count()) === 1);
+      const [rcsv] = await Promise.all([p.waitForEvent("download", { timeout: 8000 }).catch(() => null), p.getByRole("button", { name: "Download CSV" }).click()]);
+      ok(`${label}: a report downloads as a CSV`, rcsv?.suggestedFilename() === "conversion-report.csv", rcsv?.suggestedFilename());
+      const [popup] = await Promise.all([p.waitForEvent("popup", { timeout: 8000 }).catch(() => null), p.getByRole("button", { name: "Print summary" }).click()]);
+      await popup?.getByText("Conversion report").first().waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: and opens as a summary to print`, /Conversion report/.test(await popup?.locator("body").innerText().catch(() => "") ?? ""));
+      await popup?.close().catch(() => {});
+      ok(`${label}: Reports fits`, await noHScroll());
+      if (label === "desk") await shot("reports");
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
