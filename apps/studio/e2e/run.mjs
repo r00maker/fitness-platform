@@ -1001,6 +1001,75 @@ try {
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
       await lead.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       ok(`${label}: a lead can be erased`, (await lead.count()) === 0 && /is erased/.test(await p.locator(".toast").innerText().catch(() => "")));
+
+      // Shop: a product with sizes and stock; Zoe orders one to pay at the desk; it's paid and handed over under Pickups.
+      const PNG = { name: "photo.png", mimeType: "image/png", buffer: Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4000000000049454e44ae426082", "hex") };
+      await nav("Shop");
+      await p.getByRole("heading", { name: "Shop", level: 1 }).waitFor();
+      const tee = `Studio tee ${label}`;
+      await p.getByRole("button", { name: "+ New product" }).click();
+      await dialog.getByLabel("Name").fill(tee);
+      await dialog.getByLabel("Price").fill("35");
+      await dialog.getByLabel("Category").fill("Apparel");
+      await dialog.locator('input[type="file"]').setInputFiles(PNG);
+      await dialog.locator("img.pkphoto").waitFor({ timeout: 8000 }).catch(() => {});
+      await dialog.getByRole("checkbox", { name: /comes in sizes or colours/ }).check();
+      await dialog.getByLabel("Option 1 stock").fill("2");
+      await dialog.getByLabel("Option 2 stock").fill("3");
+      await dialog.getByLabel("Option 3 stock").fill("0");
+      if (label === "desk") await shot("product-form");
+      await dialog.getByRole("button", { name: "Add product" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const teeCard = p.getByRole("article", { name: tee });
+      await teeCard.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: a product with a photo, sizes and stock is in the shop`, /On sale/i.test(await teeCard.innerText().catch(() => "")) && /S: 2 · M: 3 · L: 0/.test(await teeCard.innerText().catch(() => "")) && (await teeCard.locator("img.prodphoto").count()) === 1);
+      await teeCard.locator("img.prodphoto").evaluate((img) => img.complete || new Promise((r) => { img.onload = img.onerror = r; })).catch(() => {});
+      ok(`${label}: the product photo loads`, (await teeCard.locator("img.prodphoto").evaluate((img) => img.naturalWidth).catch(() => 0)) > 0);
+      const teeId = (await call(owner, "GET", "/shop/products")).products.find((x) => x.name === tee)?.id;
+      const teeOrder = await call(await signIn("zoe@client.test"), "POST", "/shop/checkout", { items: [{ productId: teeId, option: "M", quantity: 1 }], useCredit: false, payWith: "desk" });
+      ok(`${label}: setup: Zoe orders a tee to pay at the desk`, !!teeOrder.order?.id || !!teeOrder.id, JSON.stringify(teeOrder).slice(0, 200));
+      await p.reload();
+      await teeCard.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the order holds the stock`, /M: 2/.test(await teeCard.innerText().catch(() => "")));
+      if (label === "desk") await shot("shop");
+      await nav("Pickups");
+      await p.getByRole("heading", { name: "Pickups", level: 1 }).waitFor();
+      const zoeOrder = p.getByRole("region", { name: "Shop orders" }).locator(".reqrow", { hasText: tee });
+      await zoeOrder.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Pickups lists Zoe's order, with what's to pay`, /Zoe Lee/.test(await zoeOrder.innerText().catch(() => "")) && /\(M\)/.test(await zoeOrder.innerText().catch(() => "")) && /SGD 35\.00 to pay/i.test(await zoeOrder.innerText().catch(() => "")));
+      await zoeOrder.getByRole("button", { name: "Take payment…" }).click();
+      await dialog.getByLabel("How they're paying").selectOption("card");
+      if (label === "desk") await shot("pickup-pay");
+      await dialog.getByRole("button", { name: "Paid, hand over" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await zoeOrder.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      ok(`${label}: paid and handed over`, (await zoeOrder.count()) === 0 && /Paid and handed over to Zoe Lee/.test(await p.locator(".toast").innerText().catch(() => "")));
+      await p.getByRole("button", { name: "Handed over" }).click();
+      await zoeOrder.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: and listed as handed over`, /Collected/i.test(await zoeOrder.innerText().catch(() => "")));
+      ok(`${label}: Pickups fits`, await noHScroll());
+      // Gift cards: a design, amounts, then on sale.
+      await nav("Shop");
+      await p.getByRole("button", { name: "Gift cards" }).click();
+      await p.getByLabel("Sell gift cards").waitFor({ timeout: 8000 }).catch(() => {});
+      if (!(await p.getByRole("region", { name: "Designs" }).locator("figure").count())) {
+        await p.getByLabel("New design name").fill("Birthday");
+        await p.getByRole("region", { name: "Designs" }).locator('input[type="file"]').setInputFiles(PNG);
+        await p.getByRole("region", { name: "Designs" }).locator("figure").first().waitFor({ timeout: 8000 }).catch(() => {});
+      }
+      ok(`${label}: a gift card design is added`, (await p.getByRole("region", { name: "Designs" }).locator("figure", { hasText: "Birthday" }).count()) === 1);
+      await p.getByRole("region", { name: "Designs" }).locator("img").first().evaluate((img) => img.complete || new Promise((r) => { img.onload = img.onerror = r; })).catch(() => {});
+      ok(`${label}: the design's picture loads`, (await p.getByRole("region", { name: "Designs" }).locator("img").first().evaluate((img) => img.naturalWidth).catch(() => 0)) > 0);
+      await p.getByLabel("Amounts").fill("50, 100");
+      await p.getByRole("region", { name: "Gift cards", exact: true }).getByRole("button", { name: "Save" }).click();
+      await p.locator(".toast", { hasText: "Gift card settings saved" }).waitFor({ timeout: 5000 }).catch(() => {});
+      if (!(await p.getByLabel("Sell gift cards").isChecked())) await p.getByLabel("Sell gift cards").click();
+      await p.locator(".toast", { hasText: /Gift cards are on sale|Add at least/ }).waitFor({ timeout: 5000 }).catch(() => {});
+      await p.waitForFunction(() => document.querySelector('input[aria-label="Sell gift cards"]')?.checked === true, null, { timeout: 5000 }).catch(() => {});
+      { const g = await call(owner, "GET", "/gift-cards/settings");
+        ok(`${label}: gift cards go on sale with the amounts set`, await p.getByLabel("Sell gift cards").isChecked() && g.giftCardsEnabled === true && g.giftCardAmounts?.join() === "5000,10000", `${JSON.stringify({ on: g.giftCardsEnabled, a: g.giftCardAmounts })} ${await p.locator(".toast").innerText().catch(() => "")}`); }
+      ok(`${label}: Shop fits`, await noHScroll());
+      if (label === "desk") await shot("gift-cards");
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);

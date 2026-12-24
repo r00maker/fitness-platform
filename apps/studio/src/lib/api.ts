@@ -62,7 +62,7 @@ export async function api<T = unknown>(method: "GET" | "POST" | "PUT" | "PATCH" 
 export const pub = <T,>(path: string) => api<T>("GET", `/public${path}`, undefined, { auth: false });
 
 /** Upload a file (e.g. a package photo). The API checks its type and size. */
-export async function upload(file: File, purpose: string): Promise<{ id: string; url: string }> {
+export async function upload(file: File, purpose: string): Promise<{ id: string; url: string; publicUrl: string | null }> {
   const headers: Record<string, string> = { "content-type": file.type || "application/octet-stream" };
   const t = await tokenSource();
   if (t) headers.authorization = `Bearer ${t}`;
@@ -78,7 +78,7 @@ export async function upload(file: File, purpose: string): Promise<{ id: string;
     const e = (json.error ?? {}) as { code?: string; message?: string };
     throw new ApiError(res.status, e.code ?? "error", res.status === 415 ? "Photos need to be JPG, PNG or WebP." : (e.message ?? "That file didn't upload. Please try again."));
   }
-  return json as { id: string; url: string };
+  return json as { id: string; url: string; publicUrl: string | null };
 }
 
 /**

@@ -96,10 +96,12 @@ id: shop
 title: The shop and pickups
 category: Money
 summary: Sell merch and gift cards in the app; clients collect at the front desk.
-keywords: shop, merch, merchandise, grip socks, products, store, gift card, pickup, collect, front desk, stock, sizes
+keywords: shop, merch, merchandise, grip socks, products, store, gift card, gift card design, pickup, pickups, collect, hand over, front desk, stock, sizes, reward
 ---
-Owners and admins add items under **Money, Shop**: name, price, photo, sizes or colours, and how many you have. Gift card settings are here too.
+Owners and admins add items under **Clients & sales, Shop**: name, price, an optional description, category and photo, and either sizes or colours (each with how many you have) or a single stock count. Leave a number empty to not track stock. **Take off sale** hides an item for now; **Remove** takes it out of the shop (past orders keep their details).
 
 - **Clients see Shop** in their app once something's on sale (or gift cards are on). It disappears when the shop is empty.
-- **They order in the app and collect at the front desk,** paying online when they order (if you take payments online), when they collect, or with studio credit.
-- **Front of House hand orders over** under **Pickups**, taking payment first if it isn't paid.
+- **They order in the app and collect at the front desk,** paying online when they order (if you take payments online), when they collect, or with studio credit. An order holds the stock straight away.
+- **Pickups** (under **Day to day**, for owners, admins and Front of House) lists shop orders and loyalty rewards to hand over. **Take payment** asks how they're paying first if it isn't paid yet; **Hand over** marks it collected. A reward can be cancelled, which gives the client their points back. **Handed over** shows what's been collected.
+
+**Gift cards** (the **Gift cards** tab in Shop): switch them on or off, set the amounts (and whether clients can choose their own, within a range), how long a card lasts once given, and how long a card bought to give later can wait. Add at least one design (a name and a picture) before switching gift cards on; **Hide** takes a design out of the app. Every card sold is listed with its code, who bought it, who it's for and its status.
