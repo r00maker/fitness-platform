@@ -14,6 +14,8 @@ process.env.AUTH_DEV_SECRET ||= "e2e-secret-e2e-secret-e2e-secret-0123456789";
 process.env.CORS_ORIGINS = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
 process.env.PUBLIC_APP_URL = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
 process.env.STUDIO_APP_URL = process.env.WEB_ORIGIN ?? "http://127.0.0.1:5199";
+// Encrypts the test WhatsApp token below (any 64 hex characters will do here).
+process.env.SECRETS_KEY ||= "0".repeat(64);
 
 const { loadConfig } = await import("../config.js");
 const { createDb } = await import("../db/client.js");
@@ -59,6 +61,26 @@ await db.insert(S.packagePlans).values([
   { orgId: org!.id, name: "5-class pack", kind: "credits", credits: 5, priceCents: 15000, validityValue: 2, validityUnit: "months", onSale: true },
   { orgId: org!.id, name: "Unlimited monthly", kind: "unlimited", billing: "recurring", priceCents: 32000, validityValue: 1, validityUnit: "months", onSale: true },
 ]);
+
+// The inbox: WhatsApp connected (paid to Meta directly), with a stand-in for WhatsApp's servers so
+// replies "send" without leaving this machine. Two conversations: one written in an hour ago (free to
+// reply), one two days ago (only a template now).
+{
+  const { encryptSecret } = await import("../lib/secrets.js");
+  const { setWhatsappFetch } = await import("../modules/comms/wa-api.js");
+  const { conversationFor, recordMessage } = await import("../modules/comms/threads.js");
+  let n = 0;
+  setWhatsappFetch(async () => new Response(JSON.stringify({ messages: [{ id: `wamid.test${++n}` }] }), { status: 200, headers: { "content-type": "application/json" } }));
+  await db.insert(S.commsBilling).values({ orgId: org!.id, mode: "meta_direct", metaPaymentConfirmedAt: new Date() }).onConflictDoNothing();
+  await db.insert(S.whatsappSettings).values({
+    orgId: org!.id, phoneNumberId: "1112223334", businessAccountId: "9876543210", accessToken: encryptSecret("test-token"), displayPhone: "+65 6123 4567", coexistence: true, connectedAt: new Date(),
+    templates: [{ name: "class_reminder", language: "en", category: "utility", body: "Hi {{1}}, see you at {{2}}!", variables: 2 }],
+  }).onConflictDoNothing();
+  const mei = await conversationFor(db, org!.id, "6591112222", "Mei Chan");
+  await recordMessage(db, mei, { direction: "in", origin: "contact", kind: "text", body: "Hi! Do you have beginner classes on Saturday?", status: "received", at: new Date(Date.now() - 3600_000) });
+  const raj = await conversationFor(db, org!.id, "6593334444", "Raj Kumar");
+  await recordMessage(db, raj, { direction: "in", origin: "contact", kind: "text", body: "Thanks, see you next week", status: "received", at: new Date(Date.now() - 2 * 86_400_000) });
+}
 
 const app = await buildApp({ config, db });
 await app.listen({ port: Number(process.env.PORT ?? 3998), host: "127.0.0.1" });

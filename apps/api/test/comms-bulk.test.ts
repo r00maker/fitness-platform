@@ -154,6 +154,8 @@ describe("communication inbox", () => {
     const st = (await s.owner.call("GET", "/comms/status")).body;
     expect(st.billing).toMatchObject({ mode: "none", ready: false, creditsOffered: false });
     expect(st.notice).toMatch(/Meta charges for WhatsApp messages/);
+    // The studio app opens Meta's sign-up window with these, once the server has them all.
+    expect(st.whatsapp.signup).toEqual(config.META_SIGNUP_CONFIG_ID ? { appId: config.META_APP_ID, configId: config.META_SIGNUP_CONFIG_ID, graphVersion: config.META_GRAPH_VERSION } : null);
     expect((await s.owner.call("POST", "/comms/whatsapp/connect", { code: "one-time-code-123", businessAccountId: "9876543210", phoneNumberId: "1112223334" })).body.error.code).toBe("billing_not_set_up");
     expect((await s.owner.call("PUT", "/comms/billing", { mode: "credits" })).body.error.code).toBe("credits_unavailable");
     expect((await s.owner.call("PUT", "/comms/billing", { mode: "meta_direct", paymentMethodAdded: false })).status).toBe(400);
@@ -182,6 +184,7 @@ describe("communication inbox", () => {
     expect(list[0]).toMatchObject({ contact: "6591234567", isClient: true, unread: 1, replyWindowOpen: true });
     expect(list[0].clientId).toBe(s.c1.id);
     const thread = (await s.owner.call("GET", `/comms/conversations/${list[0].id}`)).body;
+    expect(thread.conversation.name).toBe(list[0].name);
     expect(thread.messages.map((m: { origin: string }) => m.origin)).toEqual(["contact", "phone_app"]);
     expect(thread.canReply.freeText).toBe(true);
 

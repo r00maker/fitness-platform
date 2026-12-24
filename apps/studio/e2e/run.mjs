@@ -1069,6 +1069,65 @@ try {
       { const g = await call(owner, "GET", "/gift-cards/settings");
         ok(`${label}: gift cards go on sale with the amounts set`, await p.getByLabel("Sell gift cards").isChecked() && g.giftCardsEnabled === true && g.giftCardAmounts?.join() === "5000,10000", `${JSON.stringify({ on: g.giftCardsEnabled, a: g.giftCardAmounts })} ${await p.locator(".toast").innerText().catch(() => "")}`); }
       ok(`${label}: Shop fits`, await noHScroll());
+
+      // Inbox: reply to Mei (written in an hour ago: free); Raj wrote two days ago, so only a template (asks first).
+      await nav("Inbox");
+      await p.getByRole("heading", { name: "Inbox", level: 1 }).waitFor();
+      await p.getByRole("button", { name: "All", exact: true }).click();
+      const meiRow = p.getByRole("button", { name: /^Mei Chan/ });
+      await meiRow.waitFor({ timeout: 8000 }).catch(() => {});
+      // Raj's is closed after the desktop run, so it only shows once the "All" list is in.
+      await p.getByRole("button", { name: /^Raj Kumar/ }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the inbox lists WhatsApp conversations${label === "desk" ? ", with unread messages" : ""}`, (await meiRow.count()) === 1 && (label !== "desk" || /1 unread/.test(await meiRow.getAttribute("aria-label") ?? "")) && (await p.getByRole("button", { name: /^Raj Kumar/ }).count()) === 1);
+      await meiRow.click();
+      const thread = p.getByRole("region", { name: "Conversation with Mei Chan" });
+      await thread.getByText("Do you have beginner classes on Saturday?").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a conversation shows their messages and that replying is free for now`, /Free to reply until/.test(await thread.innerText().catch(() => "")));
+      const replyText = `Yes! Beginners Reformer at 10am (${label})`;
+      await thread.getByLabel("Reply").fill(replyText);
+      await thread.getByRole("button", { name: "Send", exact: true }).click();
+      await thread.locator(".bub.out", { hasText: replyText }).waitFor({ timeout: 8000 }).catch(() => {});
+      // (On a phone the list is hidden while reading, so look the row up without the accessibility tree.)
+      ok(`${label}: a reply is sent`, (await thread.locator(".bub.out", { hasText: replyText }).count()) === 1 && /Sent/.test(await thread.locator(".bub.out", { hasText: replyText }).innerText().catch(() => "")) && !/unread/.test(await p.locator(".ibx-row", { hasText: "Mei Chan" }).getAttribute("aria-label") ?? ""));
+      if (label === "desk") await shot("inbox");
+      if (label === "phone") await thread.getByRole("button", { name: "Back to conversations" }).click();
+      await p.getByRole("button", { name: /^Raj Kumar/ }).click();
+      const raj = p.getByRole("region", { name: "Conversation with Raj Kumar" });
+      await raj.getByText("Reply window closed").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: after 24 hours, only a template can be sent`, (await raj.getByLabel("Reply").count()) === 0 && /more than 24 hours/.test(await raj.innerText().catch(() => "")));
+      await raj.getByRole("button", { name: "Send a template…" }).click();
+      await dialog.getByLabel("Blank 1").fill("Raj");
+      await dialog.getByLabel("Blank 2").fill("Mat Pilates on Monday");
+      ok(`${label}: the template shows what they'll get`, /Hi Raj, see you at Mat Pilates on Monday!/.test(await dialog.innerText()));
+      await dialog.getByRole("button", { name: "Send", exact: true }).click();
+      await dialog.getByRole("alertdialog").waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: it asks first, saying what Meta charges`, /Meta charges for this service message/.test(await dialog.getByRole("alertdialog").innerText().catch(() => "")));
+      await dialog.getByRole("button", { name: "Yes, go ahead" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await raj.locator(".bub.out", { hasText: "Mat Pilates on Monday" }).first().waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the template is sent`, (await raj.locator(".bub.out", { hasText: "Mat Pilates on Monday" }).count()) >= 1);
+      await raj.getByLabel("Assigned to").selectOption({ label: "Me" });
+      await p.locator(".toast", { hasText: "Assigned to you" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: assigned to me`, (await raj.getByLabel("Assigned to").inputValue()) !== "");
+      const closeBtn = raj.getByRole("button", { name: /^(Close|Reopen)$/ });
+      const was = await closeBtn.innerText();
+      await closeBtn.click();
+      await raj.getByRole("button", { name: was === "Close" ? "Reopen" : "Close" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: closed and reopened`, (await raj.getByRole("button", { name: was === "Close" ? "Reopen" : "Close" }).count()) === 1);
+      ok(`${label}: Inbox fits`, await noHScroll());
+      if (label === "desk") {
+        await p.getByRole("button", { name: "Templates" }).click();
+        await p.getByRole("region", { name: "WhatsApp templates" }).getByText("class_reminder").waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: Templates lists the approved templates`, /Hi \{\{1\}\}, see you at \{\{2\}\}!/.test(await p.getByRole("region", { name: "WhatsApp templates" }).innerText().catch(() => "")));
+        await p.getByRole("button", { name: "Settings" }).click();
+        await p.getByRole("region", { name: "WhatsApp" }).waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: Settings shows how Meta is paid and that WhatsApp is connected`, /Pay Meta directly/.test(await p.getByRole("region", { name: "How Meta is paid" }).innerText().catch(() => "")) && /Connected/.test(await p.getByRole("region", { name: "WhatsApp" }).innerText().catch(() => "")) && /\+65 6123 4567/.test(await p.getByRole("region", { name: "WhatsApp" }).innerText().catch(() => "")));
+        await p.getByRole("region", { name: "WhatsApp" }).getByRole("button", { name: "Disconnect…" }).click();
+        ok(`${label}: disconnecting WhatsApp asks first`, /stop coming in here/.test(await p.getByRole("alertdialog", { name: "Disconnect WhatsApp?" }).innerText().catch(() => "")));
+        await shot("inbox-settings");
+        await p.getByRole("button", { name: "Keep it" }).click();
+        ok(`${label}: and keeping it changes nothing`, /Connected/.test(await p.getByRole("region", { name: "WhatsApp" }).innerText().catch(() => "")) && (await p.getByRole("alertdialog").count()) === 0);
+      }
       if (label === "desk") await shot("gift-cards");
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.

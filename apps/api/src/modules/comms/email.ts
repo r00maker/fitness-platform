@@ -233,7 +233,7 @@ export async function sendEmail(db: DbOrTx, cfg: Cfg, a: Account, m: { to: strin
 /** Reply in an email thread from the inbox. */
 export async function replyByEmail(tx: DbOrTx, cfg: Cfg, c: typeof conversations.$inferSelect, userId: string, text: string) {
   const [a] = await tx.select().from(emailAccounts).where(eq(emailAccounts.orgId, c.orgId));
-  if (!a) throw conflict("email_not_connected", "Connect your Gmail or Outlook mailbox first (Communication → Settings).");
+  if (!a) throw conflict("email_not_connected", "Connect your Gmail or Outlook mailbox first (Inbox → Settings).");
   const [last] = await tx.select().from(commsMessages).where(and(eq(commsMessages.conversationId, c.id), eq(commsMessages.direction, "in"))).orderBy(desc(commsMessages.createdAt)).limit(1);
   const subject = last?.meta?.subject ? (/^re:/i.test(last.meta.subject) ? last.meta.subject : `Re: ${last.meta.subject}`) : "Your message";
   const msg = (await recordMessage(tx, c, { direction: "out", origin: "platform", kind: "text", body: text, status: "queued", sentBy: userId, meta: { subject } }))!;
@@ -277,7 +277,8 @@ export async function emailRoutes(app: FastifyInstance) {
   app.get("/public/comms/email/callback/:provider", { config: { public: true, rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (req, reply) => {
     const { provider } = parse(providerParam, req.params);
     const q = parse(z.object({ code: z.string().min(5).max(4000).optional(), state: z.string().regex(/^[a-f0-9]{48}$/), error: z.string().max(200).optional() }), req.query);
-    const back = (status: string) => reply.redirect(`${config.PUBLIC_APP_URL.replace(/\/$/, "")}/communication?email=${status}`);
+    // Back to the studio app's inbox settings, saying how it went.
+    const back = (status: string) => reply.redirect(`${config.STUDIO_APP_URL.replace(/\/$/, "")}/inbox?tab=settings&email=${status}`);
     const [st] = await db.delete(oauthStates).where(and(eq(oauthStates.tokenHash, sha256(q.state)), eq(oauthStates.provider, provider))).returning();
     if (!st || st.expiresAt < new Date()) return back("expired");
     if (q.error || !q.code) return back("cancelled");
@@ -313,7 +314,7 @@ export async function emailRoutes(app: FastifyInstance) {
     requirePermission(req, "useInbox");
     const added = await syncEmail(db, config, req.auth.orgId);
     const [a] = await db.select({ lastError: emailAccounts.lastError }).from(emailAccounts).where(eq(emailAccounts.orgId, req.auth.orgId));
-    if (!a) throw conflict("email_not_connected", "Connect your Gmail or Outlook mailbox first (Communication → Settings).");
+    if (!a) throw conflict("email_not_connected", "Connect your Gmail or Outlook mailbox first (Inbox → Settings).");
     return { added, lastError: a.lastError };
   });
 
@@ -323,7 +324,7 @@ export async function emailRoutes(app: FastifyInstance) {
     const input = parse(newEmail, req.body);
     const out = await inTx(app, async (tx) => {
       const [a] = await tx.select().from(emailAccounts).where(eq(emailAccounts.orgId, req.auth.orgId));
-      if (!a) throw conflict("email_not_connected", "Connect your Gmail or Outlook mailbox first (Communication → Settings).");
+      if (!a) throw conflict("email_not_connected", "Connect your Gmail or Outlook mailbox first (Inbox → Settings).");
       const [client] = await tx.select({ email: users.email, first: users.firstName, last: users.lastName }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(eq(memberships.orgId, req.auth.orgId), eq(memberships.userId, input.clientId), eq(memberships.role, "client")));
       if (!client) throw notFound("client");
       if (!client.email) throw badRequest("no_email", "This client has no email address.");

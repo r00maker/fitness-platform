@@ -101,7 +101,7 @@ export async function commsRoutes(app: FastifyInstance) {
 
   async function connection(tx: DbOrTx, orgId: string) {
     const wa = await whatsappFor(tx, orgId);
-    if (!wa.phoneNumberId || !wa.accessToken) throw conflict("whatsapp_not_connected", "Connect your WhatsApp number first (Communication → Settings).");
+    if (!wa.phoneNumberId || !wa.accessToken) throw conflict("whatsapp_not_connected", "Connect your WhatsApp number first (Inbox → Settings).");
     return { wa, token: decryptSecret(wa.accessToken) };
   }
 
@@ -111,7 +111,9 @@ export async function commsRoutes(app: FastifyInstance) {
     const [{ unread } = { unread: 0 }] = await db.select({ unread: sql<number>`coalesce(sum(${conversations.unread}), 0)::int` }).from(conversations).where(and(eq(conversations.orgId, orgId), eq(conversations.status, "open")));
     return {
       billing: { mode: b.mode, label: COMMS_BILLING_MODES[b.mode], ready: billingReady(b), balanceCents: Number(b.balanceCents), creditsOffered: creditsAvailable(config) },
-      whatsapp: { connected: !!(wa.phoneNumberId && wa.accessToken), coexistence: wa.coexistence, phone: wa.displayPhone, lastError: wa.lastError, signupReady: !!(config.META_APP_ID && config.META_APP_SECRET) },
+      whatsapp: { connected: !!(wa.phoneNumberId && wa.accessToken), coexistence: wa.coexistence, phone: wa.displayPhone, lastError: wa.lastError, signupReady: !!(config.META_APP_ID && config.META_APP_SECRET),
+        /** What the studio app needs to open Meta's sign-up window (none until the server is set up for it). */
+        signup: config.META_APP_ID && config.META_APP_SECRET && config.META_SIGNUP_CONFIG_ID ? { appId: config.META_APP_ID, configId: config.META_SIGNUP_CONFIG_ID, graphVersion: config.META_GRAPH_VERSION } : null },
       unread,
       notice: "Meta charges for WhatsApp messages: marketing messages every time, service updates outside the 24-hour reply window. Replies to a client within 24 hours of their message are free.",
     };
@@ -142,13 +144,18 @@ export async function commsRoutes(app: FastifyInstance) {
 
     inbox.get("/comms/conversations/:id", async (req) => {
       const { id } = parse(idParam, req.params);
-      const [c] = await db.select().from(conversations).where(and(eq(conversations.id, id), eq(conversations.orgId, req.auth.orgId)));
-      if (!c) throw notFound("conversation");
+      const [row] = await db
+        .select({ c: conversations, clientName: sql<string | null>`${users.firstName} || ' ' || ${users.lastName}` })
+        .from(conversations)
+        .leftJoin(users, eq(users.id, conversations.clientId))
+        .where(and(eq(conversations.id, id), eq(conversations.orgId, req.auth.orgId)));
+      if (!row) throw notFound("conversation");
+      const c = row.c;
       const msgs = await db.select().from(commsMessages).where(eq(commsMessages.conversationId, id)).orderBy(desc(commsMessages.createdAt)).limit(200);
       const wa = await whatsappFor(db, req.auth.orgId);
       const open = windowOpen(c);
       return {
-        conversation: { ...c, replyWindowOpen: open, replyWindowEndsAt: c.lastInboundAt ? new Date(c.lastInboundAt.getTime() + WINDOW_MS).toISOString() : null },
+        conversation: { ...c, name: row.clientName ?? c.contactName ?? (c.channel === "email" ? c.contact : `+${c.contact}`), isClient: !!c.clientId, replyWindowOpen: c.channel === "email" || open, replyWindowEndsAt: c.lastInboundAt ? new Date(c.lastInboundAt.getTime() + WINDOW_MS).toISOString() : null },
         messages: msgs.reverse().map((m) => ({ ...m, costCents: Number(m.costCents) })),
         // Outside the window only templates can be sent; say so plainly.
         canReply: c.channel === "email" || open ? { freeText: true, why: null } : { freeText: false, why: "It's been more than 24 hours since their last message, so WhatsApp only allows one of your approved templates. Meta charges for these." },

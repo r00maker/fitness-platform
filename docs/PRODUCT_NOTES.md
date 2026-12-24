@@ -166,7 +166,7 @@ From an ad to a paying client, and back to the ad platform so the ads find more 
   - **What's charged.** Free replies are allowed for 24 hours after the client's last message. After that only approved templates can be sent, and the app shows what Meta will charge before anything goes out. Marketing templates need the client's yes to WhatsApp messages.
   - **Journeys** use the same payment check and credits, and their messages appear in the client's thread.
   - **Platform setup:**
-    - A Meta app (`META_APP_ID`, `META_APP_SECRET`, `META_VERIFY_TOKEN`) with Embedded Signup configured for coexistence.
+    - A Meta app (`META_APP_ID`, `META_APP_SECRET`, `META_VERIFY_TOKEN`) with Embedded Signup configured for coexistence, and that configuration's id as `META_SIGNUP_CONFIG_ID` (the studio app opens Meta's window with it). Add app.skedoo.io to the app's allowed domains for Facebook Login.
     - The webhook at `/v1/public/comms/whatsapp/webhook`, subscribed to `messages` and `smb_message_echoes`.
     - Meta's Tech Provider review, so other businesses can connect through the app.
 

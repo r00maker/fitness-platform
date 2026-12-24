@@ -27,7 +27,7 @@ export async function billingFor(db: DbOrTx, orgId: string): Promise<Billing> {
 
 /** Ready to send: Meta bills the studio directly (confirmed), or the studio uses credits. */
 export const billingReady = (b: Billing) => (b.mode === "meta_direct" && !!b.metaPaymentConfirmedAt) || b.mode === "credits";
-export const NOT_READY = "Choose how WhatsApp messages are paid for first (Communication → Settings). Meta charges for messages, and they can't be sent until that's set up.";
+export const NOT_READY = "Choose how WhatsApp messages are paid for first (Inbox → Settings). Meta charges for messages, and they can't be sent until that's set up.";
 
 /** The platform's rate card (US cents per message by country calling code and category), if it sells credits. */
 export function rateCard(cfg: Pick<Config, "WHATSAPP_RATE_CARD">): Record<string, Partial<Record<WaCategory, number>>> | null {
@@ -62,7 +62,7 @@ export async function chargeCredits(tx: DbOrTx, orgId: string, cents: number, me
   const [b] = await tx.select().from(commsBilling).where(eq(commsBilling.orgId, orgId)).for("update");
   const balance = Number(b?.balanceCents ?? 0);
   if (balance < cents) {
-    throw conflict("not_enough_credits", `This message costs US$${(cents / 100).toFixed(2)} in message credits and you have US$${(balance / 100).toFixed(2)} left. Buy more credits under Communication → Settings.`, { balanceCents: balance, costCents: cents });
+    throw conflict("not_enough_credits", `This message costs US$${(cents / 100).toFixed(2)} in message credits and you have US$${(balance / 100).toFixed(2)} left. Buy more credits under Inbox → Settings.`, { balanceCents: balance, costCents: cents });
   }
   const after = Math.round((balance - cents) * 100) / 100;
   await tx.update(commsBilling).set({ balanceCents: String(after) }).where(eq(commsBilling.orgId, orgId));
