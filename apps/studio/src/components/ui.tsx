@@ -43,6 +43,8 @@ const I = {
   chart: <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />,
   spark: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />,
   coin: <><circle cx="12" cy="12" r="8" /><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.6.8-2.6 2s1.1 1.6 2.6 2c1.6.4 2.7.9 2.7 2.1 0 1.2-1.2 2-2.7 2-1.2 0-2.2-.5-2.7-1.3M12 6.5v11" /></>,
+  bag: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>,
+  store: <><path d="M4 9 5.5 4h13L20 9" /><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z" /><path d="M5.5 13.5V20h13v-6.5M10 20v-4h4v4" /></>,
   pack: <><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" /><path d="M4 8.5 12 13l8-4.5M12 13v7" /></>,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
@@ -72,10 +74,11 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
     { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
     ...(studio.role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
+    ...(studio.role !== "instructor" ? [{ to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
   ];
   // As in the preview: Clients, Leads, Sales, Packages and Fees together, for owners and admins.
   const sales = studio.role === "owner" || studio.role === "admin"
-    ? [{ to: "/clients", label: "Clients", icon: "people" as const }, { to: "/leads", label: "Leads", icon: "spark" as const }, { to: "/sales", label: "Sales", icon: "receipt" as const }, { to: "/packages", label: "Packages", icon: "pack" as const }, { to: "/fees", label: "Fees", icon: "coin" as const }]
+    ? [{ to: "/clients", label: "Clients", icon: "people" as const }, { to: "/leads", label: "Leads", icon: "spark" as const }, { to: "/sales", label: "Sales", icon: "receipt" as const }, { to: "/packages", label: "Packages", icon: "pack" as const }, { to: "/shop", label: "Shop", icon: "store" as const }, { to: "/fees", label: "Fees", icon: "coin" as const }]
     : [];
   return (
     <div className="app">

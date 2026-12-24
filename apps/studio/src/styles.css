@@ -602,3 +602,12 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .heat td { text-align: center; padding: 8px 4px; border-radius: 4px; background: var(--sunk); color: var(--muted); }
 .heat td.on { background: color-mix(in srgb, var(--chart) calc(var(--a) * 100%), var(--surface)); color: var(--fg); font-weight: 600; }
 @media (max-width: 700px) { .cols .cl { display: none; } }
+
+/* Shop */
+.prodphoto { width: calc(100% + 32px); margin: -14px -16px 0; height: 140px; object-fit: cover; border-radius: 12px 12px 0 0; }
+.designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 10px; }
+.design { margin: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.design img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; display: block; }
+.design figcaption { display: flex; align-items: center; gap: 6px; padding: 6px 8px; font-size: 13px; }
+.design figcaption .btn { margin-left: auto; }
+.design.off img { opacity: .45; }
