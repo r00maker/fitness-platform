@@ -44,7 +44,7 @@ Card refunds made through Skedoo go back through Stripe straight away. PayNow re
 
 ## Fees
 
-Late-cancellation and no-show fees are listed under **Money, Fees**, where admins collect or waive them.
+Late-cancellation and no-show fees (and package extension and early cancellation fees) are listed under **Clients & sales, Fees**, with the class each one is for. **Mark paid** records how they paid and puts a receipt on the sale; **Waive** removes the fee, with a reason kept on their history. Switch between **To collect**, **Paid**, **Waived** and **All**.
 
 - **A late-cancellation fee** is added when someone cancels inside the late-cancellation window. It's final straight away.
 - **A no-show fee** is added when someone is marked as a no-show. It follows attendance until attendance locks at midnight at the end of the class's day. If attendance is corrected before then, the fee is removed. Until then the Fees page shows it as **Final after midnight**.

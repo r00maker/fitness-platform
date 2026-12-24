@@ -67,13 +67,18 @@ id: clients-leads
 title: Clients and leads
 category: Clients & packages
 summary: Everyone who books with you, and people who might.
-keywords: clients, members, customers, leads, prospects, enquiries, walk-in, classpass, profile, history, tags
+keywords: clients, members, customers, leads, prospects, enquiries, walk-in, classpass, profile, history, tags, follow up, contacted, not interested, erase lead
 ---
 - **Clients:** everyone who books with you. Owners and admins only.
   - The list shows, for each person, their waiver, health notes, the packages they can use, classes attended, their last class, what they've spent (after refunds) and their tags. Search by name, email or phone, pick a tag, or sort by name, classes, last class or spend. On phones each person is a small card, with a Sort menu.
   - Open someone to see their contact details, attended, no-shows and late cancels, their classes coming up and their history (tap a class to open it), packages and fees.
   - From there you can **mark their waiver done** (or undo it if it was marked by mistake), **add a health note** they told you about or mark one resolved, **add or remove tags** (or make a new one), **sell a package** they've paid for at the desk (they get a receipt by email), and **waive a fee**.
-- **Leads:** people who aren't paying members yet, like ad enquiries, walk-ins and ClassPass clients. When a ClassPass client buys one of your packages, they become a member.
+- **Leads** (**Clients & sales, Leads**): people who aren't paying members yet, like ad enquiries, walk-ins and ClassPass clients. When they join or buy, their lead updates by itself; when a ClassPass client buys one of your packages, they become a member.
+  - **To follow up** lists new and contacted leads, with counts for joined, bought and not interested. Search by name, email, phone or campaign, or show one source.
+  - Tap an email to write to them, or a phone number to open WhatsApp.
+  - **Contacted** once you've been in touch, **Note** for anything to remember, and **Not interested** to stop follow-up emails (**Follow up again** brings them back).
+  - **+ Add lead** for someone who called, messaged or walked in: an email or phone number is enough. If they're already a lead, nothing is added twice.
+  - **Erase** deletes a lead's details for good (for example if they ask you to), and cancels any follow-up emails waiting to go.
 
 Instructors and Front of House see contact details on class lists only.
 
