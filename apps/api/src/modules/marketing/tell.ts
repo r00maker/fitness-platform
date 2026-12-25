@@ -27,6 +27,23 @@ import { queueDesignEmail, queuePush } from "./messages.js";
 import { allClients, matchSegment } from "./segments.js";
 
 type Org = Awaited<ReturnType<typeof getOrg>>;
+
+/**
+ * Words and patterns that usually mean a promotion: discounts, sales, prices, free things, codes.
+ * Returns what it noticed (for the message), or null. A hint for the sender, not a block.
+ */
+const OFFER_SIGNS: [RegExp, string][] = [
+  [/\b\d{1,3}\s?%\s?off\b|\b\d{1,3}\s?%\s?(discount|savings?)\b/i, "a percentage off"],
+  [/\b(discount(ed|s)?|promo(tion|tional|s)?|promo code|coupon|voucher code|deal|bargain)\b/i, "a discount or promo"],
+  [/\b(sale|on sale|flash sale|clearance)\b/i, "a sale"],
+  [/\b(just|only|now|for)\s+(s?\$|sgd\s?|usd\s?|£|€)\s?\d/i, "a price"],
+  [/\b(save|saving)\s+(s?\$|sgd\s?|£|€)?\s?\d/i, "a saving"],
+  [/\b(buy one|bring a friend|free (class|trial|session|gift|month|week)|get one free|1\s?for\s?1|2\s?for\s?1|limited[- ]time|while stocks last|early bird)\b/i, "a special deal"],
+];
+export function looksLikeOffer(text: string): string | null {
+  const hits = OFFER_SIGNS.filter(([re]) => re.test(text)).map(([, why]) => why);
+  return hits.length ? hits.slice(0, 2).join(", ") : null;
+}
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 async function audienceIds(db: DbOrTx, orgId: string, a: TellClientsInput["audience"], now: Date) {
@@ -77,7 +94,6 @@ export async function tellClientsRoutes(app: FastifyInstance) {
     if (p.notice || (p.push && !offer)) { if (!can(req.auth.role, "postAnnouncements")) throw forbidden(); }
     if (offer || p.banner || p.email) { if (!can(req.auth.role, "manageMarketing")) throw forbidden("Offers, banners and emails are for owners and admins."); marketingOn(org); }
     if (offer && p.notice) throw badRequest("offer_notice", "Notices are for studio news. For an offer, use a banner, a push notification or an email.");
-    if (p.banner && !["everyone", "segment"].includes(input.audience.type)) throw badRequest("banner_audience", "Banners can show to everyone or to a segment. Choose one of those, or untick the banner.");
     if (input.audience.type === "segment" && !input.audience.segmentId) throw badRequest("segment_needed", "Choose a segment.");
     if (["location", "booked_at_location"].includes(input.audience.type)) {
       const [l] = input.audience.locationId ? await db.select({ id: locations.id }).from(locations).where(and(eq(locations.id, input.audience.locationId), eq(locations.orgId, org.id))) : [];
@@ -102,6 +118,9 @@ export async function tellClientsRoutes(app: FastifyInstance) {
         p.push && `a push notification to ${plural(pushReach, "person", "people")}`,
         p.email && `an email to ${plural(emailReach, "person", "people")}`,
       ].filter(Boolean);
+      // Promotions need people's agreement before they go to phones and inboxes. News is sent to everyone it's
+      // about, so if "news" reads like a promotion, say so (it's still the sender's call).
+      if (!offer && (p.push || p.email) && looksLikeOffer(`${input.title} ${input.message}`)) flags.confirm({ code: "looks_like_offer", message: `This reads like an offer (${looksLikeOffer(`${input.title} ${input.message}`)}). As studio news, the ${[p.push && "push notification", p.email && "email"].filter(Boolean).join(" and ")} go${p.push && p.email ? "" : "es"} to everyone it's about, including people who said no to marketing. If it's promoting or selling something, choose “An offer” instead, so only people who agreed get it.` });
       flags.confirm({ code: "send_to_many", message: `${startsAt > now ? "Schedule" : "Send"} “${input.title}”: ${parts.join(", ")}?${p.push || p.email ? " Push notifications and emails can't be taken back once they're sent." : ""}` });
       if (offer && ((p.push && pushReach < ids.length) || (p.email && emailReach < ids.length))) flags.info({ code: "people_skipped", message: `It's an offer, so only people who agreed to marketing get it${p.email ? `: ${ids.length - emailReach} won't get the email` : ""}${p.push ? `${p.email ? "," : ":"} ${ids.length - pushReach} won't get the push` : ""}.` });
       const created: Record<string, string> = {};
@@ -112,7 +131,7 @@ export async function tellClientsRoutes(app: FastifyInstance) {
       }
       if (p.push) await queuePush(tx, org.id, ids, { title: input.title, body: input.message.slice(0, 180), marketing: offer, ref: { ...ref, ...(created.announcementId ? { announcementId: created.announcementId } : {}) }, sendAfter: startsAt });
       if (p.banner) {
-        const [b] = await tx.insert(banners).values({ orgId: org.id, title: input.title, subtitle: input.message.slice(0, 160), imageFileId: p.banner.imageFileId, placement: p.banner.placement, linkType: p.banner.linkType, linkTarget: p.banner.linkTarget ?? null, audience: input.audience.type === "segment" ? "segment" : "everyone", segmentId: input.audience.segmentId ?? null, startsAt, endsAt, active: true, createdBy: req.auth.userId }).returning();
+        const [b] = await tx.insert(banners).values({ orgId: org.id, title: input.title, subtitle: input.message.slice(0, 160), imageFileId: p.banner.imageFileId, placement: p.banner.placement, linkType: p.banner.linkType, linkTarget: p.banner.linkTarget ?? null, audience: input.audience.type, segmentId: input.audience.type === "segment" ? (input.audience.segmentId ?? null) : null, locationId: input.audience.locationId ?? null, bookedWithinDays: input.audience.bookedWithinDays, startsAt, endsAt, active: true, createdBy: req.auth.userId }).returning();
         created.bannerId = b!.id;
       }
       if (p.email) {

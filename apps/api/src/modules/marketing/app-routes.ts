@@ -225,6 +225,10 @@ export async function marketingAppRoutes(app: FastifyInstance) {
       const [s] = await db.select({ id: segments.id }).from(segments).where(and(eq(segments.id, b.segmentId!), eq(segments.orgId, orgId)));
       if (!s) throw notFound("segment");
     }
+    if (b.audience === "location" || b.audience === "booked_at_location") {
+      const [l] = await db.select({ id: locations.id }).from(locations).where(and(eq(locations.id, b.locationId!), eq(locations.orgId, orgId)));
+      if (!l) throw notFound("location");
+    }
   }
   app.post("/banners", async (req, reply) => {
     requirePermission(req, "manageMarketing");
@@ -293,6 +297,9 @@ export async function marketingAppRoutes(app: FastifyInstance) {
       } else if (b.audience === "segment") {
         const [s] = b.segmentId ? await db.select().from(segments).where(eq(segments.id, b.segmentId)) : [];
         if (!s || !(await matchSegment(db, req.auth.orgId, s.definition, { universe: [req.auth.userId], now })).length) continue;
+      } else if (b.audience === "location" || b.audience === "booked_at_location") {
+        // Same rule as notices: people who come there, or are booked there soon (checked each time).
+        if (!b.locationId || !(await announcementAudience(db, req.auth.orgId, b, now)).includes(req.auth.userId)) continue;
       }
       shown.push(b);
     }

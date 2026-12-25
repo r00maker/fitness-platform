@@ -1161,6 +1161,23 @@ try {
       await toldRow.getByRole("button", { name: "Take down" }).click();
       await p.locator(".toast", { hasText: "taken down" }).waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: and taken down`, (await call(owner, "GET", "/announcements")).some((a) => a.title === newsTitle && a.state === "ended") && /ended/.test(await toldRow.innerText().catch(() => "")));
+      // Banners can go to people who come to one location.
+      await p.getByLabel("Who").selectOption("location");
+      ok(`${label}: a banner can go to people who come to one location`, await p.getByRole("checkbox", { name: /Banner/ }).isEnabled());
+      await p.getByLabel("Who").selectOption("everyone");
+      // News that reads like a promotion, by push: it asks first, and saying No sends nothing.
+      await p.getByLabel("Title").fill(`Gift cards at 10% off ${label}`);
+      await p.getByLabel("Message").fill("Get a $100 gift card for just $90 this week.");
+      await p.getByRole("checkbox", { name: /Notice in the app/ }).uncheck();
+      await p.getByRole("checkbox", { name: /Push notification/ }).check();
+      await p.getByRole("button", { name: "Send", exact: true }).click();
+      const promoAsk = p.getByRole("alertdialog");
+      await promoAsk.waitFor({ timeout: 5000 }).catch(() => {});
+      const promoText = await promoAsk.innerText().catch(() => "");
+      ok(`${label}: news that reads like an offer asks first`, /This looks like an offer/.test(promoText) && /including people who said no to marketing/.test(promoText) && /choose “An offer” instead/.test(promoText), promoText);
+      if (label === "desk") await shot("tell-looks-like-offer");
+      await promoAsk.getByRole("button", { name: "No" }).click();
+      ok(`${label}: and saying No sends nothing`, !(await call(owner, "GET", "/tell-clients")).items.some((i) => i.title === `Gift cards at 10% off ${label}`) && (await p.getByLabel("Title").inputValue()).startsWith("Gift cards"));
       ok(`${label}: Tell clients fits`, await noHScroll());
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.

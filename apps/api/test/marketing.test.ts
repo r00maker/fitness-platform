@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { acquisitionFrom } from "@studio/shared";
-import { clientTags, clientTagAssignments, journeyEnrollments, memberships, notifications, organizations, users } from "../src/db/schema.js";
+import { clientTags, clientTagAssignments, journeyEnrollments, memberships, notifications, organizations, users, locations } from "../src/db/schema.js";
 import { runDueJourneys, scanJourneyTriggers } from "../src/modules/marketing/journeys.js";
 import { keepOverdueGiftCards } from "../src/modules/marketing/giftcards.js";
 import { renderEmail } from "../src/modules/marketing/email.js";
@@ -296,6 +296,24 @@ describe("journeys", () => {
 });
 
 describe("banners and announcements", () => {
+  it("shows a banner to people who come to one location, or are booked there soon", async () => {
+    const { s, upload, attend } = await setup();
+    const img = await upload("banner");
+    await attend(s.c1.id); // Chloe comes to Central; Dev hasn't been anywhere.
+    const [other] = await db.insert(locations).values({ orgId: s.orgId, name: "East", timezone: "Asia/Singapore" }).returning();
+    const central = await s.owner.call("POST", "/banners", { title: "Central open day", imageFileId: img.id, audience: "location", locationId: s.locationId });
+    expect(central.status, JSON.stringify(central.body)).toBe(201);
+    await s.owner.call("POST", "/banners", { title: "East open day", imageFileId: img.id, audience: "location", locationId: other!.id });
+    // Chloe's class was ten minutes ago, so she isn't booked there "soon".
+    await s.owner.call("POST", "/banners", { title: "See you this week", imageFileId: img.id, audience: "booked_at_location", locationId: s.locationId, bookedWithinDays: 7 });
+    expect((await s.c1.call("GET", "/me/banners")).body.banners.map((x: { title: string }) => x.title)).toEqual(["Central open day"]);
+    expect((await s.c2.call("GET", "/me/banners")).body.banners).toEqual([]);
+    // A location is needed, and it has to be this studio's.
+    expect((await s.owner.call("POST", "/banners", { title: "No place", imageFileId: img.id, audience: "location" })).status).toBe(400);
+    const elsewhere = await studio();
+    expect((await s.owner.call("POST", "/banners", { title: "Not ours", imageFileId: img.id, audience: "location", locationId: elsewhere.locationId })).status).toBe(404);
+  });
+
   it("shows banners in their window to the right people and counts clicks", async () => {
     const { s, upload, attend } = await setup();
     const img = await upload("banner");

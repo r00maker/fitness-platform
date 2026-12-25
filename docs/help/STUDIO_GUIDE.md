@@ -261,7 +261,7 @@ Press **Send to our team** when you're done. If anything changes afterwards, edi
 - **Where:** a **notice in the app** (at the top of Home and Book a class; tick **Important** for disruptions), a **banner** (Growth and Signature), a **push notification** and/or an **email**. Each shows how many people it reaches.
 - **When:** now, or scheduled.
 
-You see how it looks before sending, and you're asked once, with the numbers. The right-hand list shows everything clients have been told lately; a notice that's still showing can be edited or taken down there. Front of House can send studio news; offers, banners and emails are for owners and admins.
+You see how it looks before sending, and you're asked once, with the numbers. If studio news going by push or email reads like a promotion (a percentage off, a price, a sale), you're asked first whether it should be an offer, since offers only reach people who agreed to marketing. The right-hand list shows everything clients have been told lately; a notice that's still showing can be edited or taken down there. Front of House can send studio news; offers, banners and emails are for owners and admins.
 
 ## Automations
 

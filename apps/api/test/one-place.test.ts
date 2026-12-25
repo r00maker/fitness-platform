@@ -1,9 +1,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { AGENT_STARTERS } from "@studio/shared";
-import { announcements, emailCampaigns, emailDesigns, memberships, notifications, organizations } from "../src/db/schema.js";
+import { announcements, banners, emailCampaigns, emailDesigns, memberships, notifications, organizations } from "../src/db/schema.js";
 import { setWriterModel, type WriterRequest } from "../src/modules/assistant/model.js";
-import { app, db, person, pool, reset, studio } from "./helpers.js";
+import { app, dayOffset, db, person, pool, reset, studio } from "./helpers.js";
 
 beforeEach(reset);
 afterEach(() => setWriterModel(null));
@@ -12,6 +12,7 @@ afterAll(async () => {
   await pool.end();
 });
 
+const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4000000000049454e44ae426082", "hex");
 const usage = { input_tokens: 500, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } as never;
 
 async function setup() {
@@ -45,12 +46,20 @@ describe("Tell clients: one flow for notices, banners, pushes and emails", () =>
     expect(list.map((i: { place: string; title: string }) => `${i.place}:${i.title}`)).toEqual(["notice:Aircon fixed", "notice:Lift out of order"]);
   });
 
-  it("offers: only people who agreed to marketing; never a notice; banners only to everyone or a segment", async () => {
+  it("offers: only people who agreed to marketing; never a notice; banners to anyone a notice can reach, or a segment", async () => {
     const s = await setup();
     const offer = { kind: "offer", title: "Bring a friend free", message: "This weekend, your friend's first class is on us.", places: { push: true, email: true } };
     expect((await s.owner.call("POST", "/tell-clients", { ...offer, places: { notice: true } })).body.error.code).toBe("offer_notice");
     expect((await s.owner.call("POST", "/tell-clients", { ...offer, places: {} })).body.error.code).toBe("no_places");
-    expect((await s.owner.call("POST", "/tell-clients", { ...offer, audience: { type: "location", locationId: s.locationId }, places: { banner: { imageFileId: s.orgId } } })).body.error.code).toBe("banner_audience");
+    // Banners can show to people who come to a location, like notices. (Chloe has a class there.)
+    const cls = await s.owner.call("POST", "/sessions", { classTypeId: s.classTypeId, locationId: s.locationId, instructorId: s.ana.id, capacity: 10, durationMinutes: 50, date: dayOffset(2), startTime: "09:00", acknowledge: ["possible_duplicate"] });
+    expect(cls.status, JSON.stringify(cls.body)).toBe(201);
+    expect((await s.owner.call("POST", "/bookings", { sessionId: cls.body.id, clientId: s.c1.id, acknowledge: ["outside_booking_window", "late_booking"] })).status).toBe(201);
+    const img = await app.inject({ method: "POST", url: "/v1/files?purpose=banner", headers: { authorization: `Bearer ${s.owner.token}`, "content-type": "image/png" }, payload: PNG }).then((r) => r.json());
+    const ban = await s.owner.call("POST", "/tell-clients", { ...offer, audience: { type: "location", locationId: s.locationId }, places: { banner: { imageFileId: img.id } }, acknowledge: ["send_to_many"] });
+    expect(ban.status, JSON.stringify(ban.body)).toBe(201);
+    const [bn] = await db.select().from(banners).where(eq(banners.id, ban.body.created.bannerId));
+    expect(bn).toMatchObject({ audience: "location", locationId: s.locationId, segmentId: null });
     const ask = await s.owner.call("POST", "/tell-clients", offer);
     expect(ask.body.error.flags[0].message).toMatch(/a push notification to 2 people, an email to 1 person\?/);
     expect(ask.body.error.info[0].message).toMatch(/only people who agreed to marketing get it: 2 won't get the email, 1 won't get the push/);
@@ -65,6 +74,27 @@ describe("Tell clients: one flow for notices, banners, pushes and emails", () =>
     await db.update(organizations).set({ plan: "essentials" }).where(eq(organizations.id, s.orgId));
     expect((await s.owner.call("POST", "/tell-clients", { ...offer, acknowledge: ["send_to_many"] })).body.error.code).toBe("not_in_plan");
     expect((await s.owner.call("POST", "/tell-clients", { kind: "news", title: "Closed Monday", message: "We're closed for Deepavali.", places: { notice: true }, acknowledge: ["send_to_many"] })).status).toBe(201);
+  });
+});
+
+describe("Tell clients: news that reads like an offer", () => {
+  it("asks before a promotion goes to everyone as news by push or email; notices and plain news don't ask", async () => {
+    const s = await setup();
+    const promo = { kind: "news", title: "Gift cards at 10% off", message: "Get a $100 gift card for just $90 this week.", places: { push: true } };
+    const ask = await s.owner.call("POST", "/tell-clients", promo);
+    expect(ask.status).toBe(409);
+    const flag = ask.body.error.flags.find((f: { code: string }) => f.code === "looks_like_offer");
+    expect(flag?.message).toBe("This reads like an offer (a percentage off, a price). As studio news, the push notification goes to everyone it's about, including people who said no to marketing. If it's promoting or selling something, choose “An offer” instead, so only people who agreed get it.");
+    // Still the sender's call: confirming sends it as news.
+    expect((await s.owner.call("POST", "/tell-clients", { ...promo, acknowledge: ["send_to_many", "looks_like_offer"] })).status).toBe(201);
+    // Email and push together read naturally.
+    const both = await s.owner.call("POST", "/tell-clients", { ...promo, places: { push: true, email: true } });
+    expect(both.body.error.flags.find((f: { code: string }) => f.code === "looks_like_offer").message).toMatch(/the push notification and email go to everyone/);
+    // A notice alone stays in the app, so it doesn't ask; plain news doesn't either; nor does an offer.
+    const codes = async (body: object) => (await s.owner.call("POST", "/tell-clients", body)).body.error.flags.map((f: { code: string }) => f.code);
+    expect(await codes({ ...promo, places: { notice: true } })).toEqual(["send_to_many"]);
+    expect(await codes({ kind: "news", title: "Lift out of order", message: "Please use the stairs today.", places: { push: true } })).toEqual(["send_to_many"]);
+    expect(await codes({ ...promo, kind: "offer" })).toEqual(["send_to_many"]);
   });
 });
 
