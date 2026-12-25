@@ -397,8 +397,11 @@ export const bannerInput = z
     linkType: z.enum(BANNER_LINKS).default("none"),
     /** The package, category or class type id, or the web address. */
     linkTarget: z.string().trim().max(2000).nullish(),
-    audience: z.enum(["everyone", "new_clients", "segment"]).default("everyone"),
+    audience: z.enum(["everyone", "new_clients", "segment", "location", "booked_at_location"]).default("everyone"),
     segmentId: id.nullish(),
+    /** "location": people who come there; "booked_at_location": people booked there in the next N days. */
+    locationId: id.nullish(),
+    bookedWithinDays: z.number().int().min(1).max(30).default(7),
     startsAt: z.coerce.date().nullish(),
     endsAt: z.coerce.date().nullish(),
     active: z.boolean().default(true),
@@ -407,6 +410,7 @@ export const bannerInput = z
     if (b.linkType === "url" && !/^https?:\/\//i.test(b.linkTarget ?? "")) ctx.addIssue({ code: "custom", path: ["linkTarget"], message: "Web links need to start with https:// or http://." });
     if (["package", "category", "class_type"].includes(b.linkType) && !z.uuid().safeParse(b.linkTarget).success) ctx.addIssue({ code: "custom", path: ["linkTarget"], message: "Choose what the banner opens." });
     if (b.audience === "segment" && !b.segmentId) ctx.addIssue({ code: "custom", path: ["segmentId"], message: "Choose a segment." });
+    if ((b.audience === "location" || b.audience === "booked_at_location") && !b.locationId) ctx.addIssue({ code: "custom", path: ["locationId"], message: "Choose the location." });
     if (b.startsAt && b.endsAt && b.endsAt <= b.startsAt) ctx.addIssue({ code: "custom", path: ["endsAt"], message: "The end needs to be after the start." });
   });
 

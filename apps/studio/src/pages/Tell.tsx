@@ -80,13 +80,12 @@ export function Tell() {
 
   const canMarket = manager && marketing;
   const offer = kind === "offer";
-  const bannerAudience = who === "everyone" || who === "segment";
   // What each place can't do right now, and why (shown in place of its hint).
   const blocked = {
     notice: offer ? "Offers can't be notices. Use a banner, push or email." : "",
     push: "",
     email: canMarket ? "" : manager ? "Emails come with Marketing on Growth and Signature." : "Emails are for owners and admins.",
-    banner: !canMarket ? (manager ? "Banners come with Marketing on Growth and Signature." : "Banners are for owners and admins.") : !bannerAudience ? "Banners show to everyone or a segment." : "",
+    banner: !canMarket ? (manager ? "Banners come with Marketing on Growth and Signature." : "Banners are for owners and admins.") : "",
   };
   const on = { notice: notice && !blocked.notice, push, email: email && !blocked.email, banner: banner && !blocked.banner };
   const anywhere = on.notice || on.push || on.email || on.banner;

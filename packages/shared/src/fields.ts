@@ -246,6 +246,7 @@ export const FLAG_TITLES: Record<FlagCode, string> = {
   spots_removed: "Some booked spots will go",
   send_to_many: "Sending to a lot of people",
   people_skipped: "Some people won't get this",
+  looks_like_offer: "This looks like an offer",
   journey_starts: "This journey will start running",
   waiver_missing: "Waiver not signed",
   confirm_waiver_complete: "Check the waiver first",

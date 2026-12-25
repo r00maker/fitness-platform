@@ -1289,6 +1289,9 @@ export const banners = pgTable("banners", {
   linkTarget: text("link_target"),
   audience: text("audience").notNull().default("everyone"),
   segmentId: uuid("segment_id").references(() => segments.id, { onDelete: "set null" }),
+  /** For "location" (people who come there) and "booked_at_location" (booked there in the next N days). */
+  locationId: uuid("location_id").references(() => locations.id, { onDelete: "set null" }),
+  bookedWithinDays: integer("booked_within_days").notNull().default(7),
   startsAt: ts("starts_at"),
   endsAt: ts("ends_at"),
   active: boolean("active").notNull().default(true),

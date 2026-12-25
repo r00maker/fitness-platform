@@ -337,6 +337,7 @@ export const FLAG_CODES = [
   // Marketing
   "send_to_many",
   "people_skipped",
+  "looks_like_offer",
   "journey_starts",
   // Waivers
   "waiver_missing",
