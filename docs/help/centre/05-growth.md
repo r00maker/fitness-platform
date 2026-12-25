@@ -27,12 +27,16 @@ Front of House can send studio news as notices and push notifications; offers, b
 
 ---
 id: marketing
-title: Marketing: segments, banners, loyalty and referrals
+title: Marketing: emails, campaigns, segments, banners, loyalty and referrals
 category: Growth
-summary: Group clients by what they do, put banners in the app, run loyalty points and refer-a-friend.
-keywords: marketing, segment, group of clients, filter clients, banner, promo picture, loyalty, points, rewards, refer a friend, referral, referral code, give points
+summary: Design emails and send campaigns, group clients by what they do, put banners in the app, run loyalty points and refer-a-friend.
+keywords: marketing, email, newsletter, email design, campaign, send email to clients, test email, unsubscribe, segment, group of clients, filter clients, banner, promo picture, loyalty, points, rewards, refer a friend, referral, referral code, give points
 ---
-**Growth, Marketing** (owners and admins, with Marketing on Growth and Signature) has four tabs.
+**Growth, Marketing** (owners and admins, with Marketing on Growth and Signature) has these tabs.
+
+**Emails** are designs for campaigns and journeys. **+ New email** starts from a blank email or a ready-made one (a welcome, an intro offer, "we miss you", a milestone, last class used). Build it from blocks: heading, text (with **bold**, *italic*, links, and personal details like {{first_name}}), image, button, divider, space, one of your packages with its price, social links, or two columns side by side. Move blocks up and down, and set your colours, fonts, button shape and logo under **Colours, fonts and logo**. The preview on the right is exactly what clients get, filled in with sample details. Choose the **kind**: a **marketing** email only goes to people who agreed to marketing emails and ends with an unsubscribe link; a **service** email is about their account or bookings and goes to everyone it's sent to, so don't use it for offers. **Send me a test** emails a copy to you. You can also duplicate an email or delete it (if a journey or a waiting campaign uses it, you're told which, to change them first).
+
+**Campaigns** send one email once, to everyone or a segment, when you press Send or at a set time. You're asked before anything goes out, with how many people get it and how many are skipped because they haven't agreed to marketing emails. Drafts and scheduled campaigns can be edited or cancelled; any campaign can be copied (to send it again) or removed from the list. Each sent campaign shows how many it went to and how many were skipped.
 
 **Segments** are groups of clients by what they do: classes attended (in the last N days if you like), days since their last class, classes booked ahead, no-shows, late cancellations, class types, instructors or locations they've been to, spend, packages, studio credit, points, tags, how they found you and more. Add filters, choose whether clients need to match all or any of them, and the count updates as you go. Counts are always worked out fresh, so people move in and out as they change. Use segments in Tell clients, banners, campaigns and journeys. Deleting one asks first; a segment that starts a journey has to be swapped out of that journey first.
 

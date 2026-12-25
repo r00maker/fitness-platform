@@ -709,3 +709,30 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .banpreview.empty { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12.5px; }
 .subhead { margin: 4px 0 0; font-size: 14px; }
 @media (max-width: 640px) { .banthumb { width: 96px; height: 32px; } }
+
+/* Emails and campaigns */
+.emailcard { text-align: left; cursor: pointer; font: inherit; color: inherit; border: 1px solid var(--line); }
+.emailcard:hover { border-color: var(--accent); }
+.inboxline { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.startlist { display: flex; flex-direction: column; gap: 4px; }
+.startlist .pickrow { flex-direction: column; align-items: flex-start; gap: 2px; }
+.emailed { display: flex; flex-direction: column; gap: 12px; }
+.emhead { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.emname { font-size: 16px; font-weight: 600; border: 1px solid transparent; border-radius: 8px; padding: 6px 8px; background: transparent; color: var(--fg); min-width: 0; flex: 1 1 200px; }
+.emname:hover, .emname:focus { border-color: var(--line); background: var(--surface); }
+.emacts { margin-left: auto; flex-wrap: wrap; }
+.emgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.emform { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.empreview { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.eminbox { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13.5px; }
+.emframe { width: 100%; height: min(70vh, 720px); border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.blocks { display: flex; flex-direction: column; gap: 10px; }
+.blockrow { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+.blockrow.inner { background: var(--bg); }
+.blockhead { align-items: center; font-size: 13.5px; }
+.emcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.emimg { width: 120px; height: 60px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: var(--sunk); }
+.emtheme { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--surface); }
+.emtheme summary { cursor: pointer; font-weight: 600; font-size: 13.5px; }
+.formgrid .hint.full { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .emgrid { grid-template-columns: 1fr; } .empreview { position: static; } }

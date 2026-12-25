@@ -244,7 +244,7 @@ export const FLAG_TITLES: Record<FlagCode, string> = {
   room_has_classes: "This room has classes coming up",
   room_smaller: "Classes are bigger than the room",
   spots_removed: "Some booked spots will go",
-  send_to_many: "Sending to a lot of people",
+  send_to_many: "Before it goes out",
   people_skipped: "Some people won't get this",
   looks_like_offer: "This looks like an offer",
   journey_starts: "This journey will start running",
