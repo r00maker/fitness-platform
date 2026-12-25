@@ -22,6 +22,7 @@ import { Pickups } from "./pages/Pickups";
 import { Inbox } from "./pages/Inbox";
 import { Tell } from "./pages/Tell";
 import { Marketing } from "./pages/Marketing";
+import { Automations } from "./pages/Automations";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 
@@ -54,6 +55,7 @@ function Gate() {
         {manager && <Route path="/leads" element={<Leads />} />}
         {manager && <Route path="/shop" element={<Shop />} />}
         {manager && <Route path="/marketing" element={<Marketing />} />}
+        {manager && <Route path="/automations" element={<Automations />} />}
         {(manager || studio.role === "front_desk") && <Route path="/pickups" element={<Pickups />} />}
         {(manager || studio.role === "front_desk") && <Route path="/inbox" element={<Inbox />} />}
         {(manager || studio.role === "front_desk") && <Route path="/tell" element={<Tell />} />}
