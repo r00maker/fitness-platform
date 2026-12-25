@@ -1179,6 +1179,98 @@ try {
       await promoAsk.getByRole("button", { name: "No" }).click();
       ok(`${label}: and saying No sends nothing`, !(await call(owner, "GET", "/tell-clients")).items.some((i) => i.title === `Gift cards at 10% off ${label}`) && (await p.getByLabel("Title").inputValue()).startsWith("Gift cards"));
       ok(`${label}: Tell clients fits`, await noHScroll());
+
+      // Marketing: segments, banners, loyalty, referrals.
+      await nav("Marketing");
+      await p.getByRole("heading", { name: "Marketing", level: 1 }).waitFor();
+      // Segments: a rule with a live count, saved, then deleted after asking.
+      const segName = `Came at least once ${label}`;
+      await p.getByRole("button", { name: "+ New segment" }).click();
+      await dialog.getByLabel("Segment name").fill(segName);
+      await dialog.getByRole("button", { name: "+ Add a filter" }).click();
+      await dialog.getByLabel("Filter 1", { exact: true }).selectOption("classesAttended");
+      await dialog.getByLabel("Filter 1 value").fill("1");
+      await dialog.locator(".segcount b").waitFor({ timeout: 8000 }).catch(() => {});
+      const segPreview = await dialog.locator(".segcount").innerText().catch(() => "");
+      ok(`${label}: a segment shows a live count as you build it`, /^\d+ of \d+ clients$/.test(segPreview.trim()) && /Classes attended/i.test(await dialog.locator(".preview-terms").innerText().catch(() => "")), segPreview);
+      if (label === "desk") await shot("segment-form");
+      await dialog.getByRole("button", { name: "Add segment" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const segCard = p.getByRole("region", { name: "Segments" }).locator(".mcard", { hasText: segName });
+      await segCard.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: the segment is saved with its count and rules`, /\d+\s*clients?/.test(await segCard.innerText().catch(() => "")) && /Classes attended/i.test(await segCard.innerText().catch(() => "")));
+      if (label === "desk") await shot("segments");
+      await segCard.getByRole("button", { name: "Delete…" }).click();
+      await segCard.getByRole("alertdialog").getByRole("button", { name: "Delete segment" }).click();
+      await segCard.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: a segment is deleted after asking`, !(await call(owner, "GET", "/segments")).some((x) => x.name === segName));
+      // Banners: a picture for people who come to one location; paused; deleted.
+      await p.getByRole("button", { name: "Banners", exact: true }).click();
+      await p.getByRole("button", { name: "+ New banner" }).click();
+      await dialog.locator('input[type="file"]').setInputFiles(PNG);
+      await dialog.getByAltText("The banner picture").waitFor({ timeout: 8000 }).catch(() => {});
+      const banTitle = `Keppel open day ${label}`;
+      await dialog.getByLabel("Banner title").fill(banTitle);
+      await dialog.getByLabel("Who sees it").selectOption("location");
+      await dialog.getByRole("button", { name: "Add banner" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const banRow = p.locator(".banrow", { hasText: banTitle });
+      await banRow.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a banner is added for people who come to one location`, /Showing/.test(await banRow.innerText().catch(() => "")) && /People who come to Keppel Bay/.test(await banRow.innerText().catch(() => "")));
+      if (label === "desk") await shot("banners");
+      await banRow.getByRole("button", { name: "Pause" }).click();
+      await banRow.getByRole("button", { name: "Resume" }).waitFor({ timeout: 10000 }).catch(() => {});
+      ok(`${label}: a banner can be paused`, /Paused/.test(await banRow.innerText().catch(() => "")));
+      await banRow.getByRole("button", { name: "Delete…" }).click();
+      await banRow.getByRole("button", { name: "Delete banner" }).click();
+      await banRow.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: and deleted after asking`, !(await call(owner, "GET", "/banners")).some((x) => x.title === banTitle));
+      // Loyalty: on, a reward, and points given by hand.
+      await p.getByRole("button", { name: "Loyalty", exact: true }).click();
+      const loyOn = p.getByLabel("Loyalty on");
+      await loyOn.waitFor({ timeout: 8000 });
+      if (!(await loyOn.isChecked())) { await loyOn.click(); await p.waitForFunction(() => document.querySelector('[aria-label="Loyalty on"]')?.checked, null, { timeout: 8000 }).catch(() => {}); }
+      ok(`${label}: loyalty is switched on`, (await call(owner, "GET", "/loyalty/settings")).loyaltyEnabled === true);
+      const pt = label === "desk" ? ["Petal", "Petals"] : ["Star", "Stars"];
+      await p.getByLabel("Point name", { exact: true }).fill(pt[0]);
+      await p.getByLabel("Point name, plural").fill(pt[1]);
+      await p.getByRole("region", { name: "Loyalty settings" }).getByRole("button", { name: "Save" }).click();
+      await p.locator(".toast", { hasText: "Loyalty settings saved" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: points can be renamed`, (await call(owner, "GET", "/loyalty/settings")).loyaltyNamePlural === pt[1]);
+      const rewardName = `Free class ${label}`;
+      await p.getByRole("button", { name: "+ New reward" }).click();
+      await dialog.getByLabel("Reward name").fill(rewardName);
+      await dialog.getByLabel("Cost in points").fill("100");
+      await dialog.getByRole("button", { name: "Add reward" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const rewardRow = p.getByRole("region", { name: "Rewards" }).locator(".reqrow", { hasText: rewardName });
+      await rewardRow.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a reward is added`, new RegExp(`100 ${pt[1]}`).test(await rewardRow.innerText().catch(() => "")) && /1 free class/.test(await rewardRow.innerText().catch(() => "")));
+      if (label === "desk") await shot("loyalty");
+      const before = (await call(owner, "GET", `/clients/${extra.Zoe.id}/loyalty`)).balance ?? 0;
+      await p.getByRole("button", { name: `Give or take ${pt[1].toLowerCase()}` }).click();
+      await dialog.getByLabel("Find a client").fill("zoe");
+      await dialog.locator(".pickrow", { hasText: "Zoe Lee" }).click();
+      await dialog.getByLabel("Points", { exact: true }).fill("50");
+      await dialog.getByLabel("Reason").fill("Sorry about the cancelled class");
+      await dialog.getByRole("button", { name: `Give 50 ${pt[1].toLowerCase()}` }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const after = (await call(owner, "GET", `/clients/${extra.Zoe.id}/loyalty`)).balance ?? 0;
+      ok(`${label}: points are given by hand`, after - before === 50, `${before} -> ${after}`);
+      // Referrals: on, qualify after two classes.
+      await p.getByRole("button", { name: "Referrals", exact: true }).click();
+      const refOn = p.getByLabel("Referrals on");
+      await refOn.waitFor({ timeout: 8000 });
+      if (!(await refOn.isChecked())) { await refOn.click(); await p.waitForFunction(() => document.querySelector('[aria-label="Referrals on"]')?.checked, null, { timeout: 8000 }).catch(() => {}); }
+      await p.getByLabel("The friend qualifies when they").selectOption("classes_attended");
+      await p.getByLabel("Qualifying classes").fill("2");
+      ok(`${label}: referral settings read back before saving`, /When a friend attends 2 classes/.test(await p.getByRole("region", { name: "Referral settings" }).locator(".preview-terms").innerText()));
+      await p.getByRole("region", { name: "Referral settings" }).getByRole("button", { name: "Save" }).click();
+      await p.locator(".toast", { hasText: "Referral settings saved" }).waitFor({ timeout: 8000 }).catch(() => {});
+      const refs = await call(owner, "GET", "/referrals/settings");
+      ok(`${label}: referrals are on, qualifying after two classes`, refs.referralsEnabled === true && refs.referralQualify === "classes_attended" && refs.referralQualifyValue === 2 && refs.howItWorks.some((x) => /attends 2 classes/.test(x)));
+      if (label === "desk") await shot("referrals");
+      ok(`${label}: Marketing fits`, await noHScroll());
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
