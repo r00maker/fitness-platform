@@ -1,0 +1,238 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api, upload, type ApiError } from "../lib/api";
+import { useSession } from "../lib/session";
+import { Notice, useToast } from "../components/ui";
+import { useConfirm } from "../components/Confirm";
+import { Modal } from "../components/Modal";
+
+/**
+ * Tell clients (owners, admins and Front of House), as in the preview: say it once, then choose
+ * who and where. Studio news reaches everyone it's about; an offer only reaches people who agreed
+ * to marketing and can't be a notice. A notice shows at the top of Home and Book a class; a banner
+ * is a picture on Home, Book a class or Packages; push and email go to people's phones and inboxes.
+ * The API asks once with the numbers. The right-hand list shows what clients have been told lately;
+ * notices can be fixed or taken down there.
+ * Front of House can send studio news (notices and push); offers, banners and emails are for owners
+ * and admins, with Marketing on Growth and Signature.
+ */
+type Kind = "news" | "offer";
+type Who = "everyone" | "location" | "booked_at_location" | "segment";
+type Placement = "home" | "schedule" | "packages";
+interface Place { id: string; name: string }
+interface Segment { id: string; name: string; count: number }
+interface Told { id: string; place: "notice" | "banner" | "email"; title: string; at: string; detail: string }
+interface Announcement { id: string; title: string; message: string; importance: "info" | "important"; startsAt: string; endsAt: string; state: "showing" | "scheduled" | "ended" }
+
+const DURATIONS: [string, string][] = [["2h", "2 hours"], ["end_of_day", "Until the end of today"], ["24h", "24 hours"], ["3d", "3 days"], ["1w", "1 week"]];
+const PLACEMENTS: Record<Placement, string> = { home: "Home", schedule: "Book a class", packages: "Packages" };
+const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+export function Tell() {
+  const { studio } = useSession();
+  const manager = studio?.role === "owner" || studio?.role === "admin";
+  const [marketing, setMarketing] = useState(false);
+  const [locations, setLocations] = useState<Place[]>([]);
+  const [segments, setSegments] = useState<Segment[]>([]);
+  const [told, setTold] = useState<Told[] | null>(null);
+  const [notices, setNotices] = useState<Announcement[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [toast, say] = useToast();
+
+  // The form
+  const [kind, setKind] = useState<Kind>("news");
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [who, setWho] = useState<Who>("everyone");
+  const [locationId, setLocationId] = useState("");
+  const [within, setWithin] = useState(7);
+  const [segmentId, setSegmentId] = useState("");
+  const [notice, setNotice] = useState(true);
+  const [push, setPush] = useState(false);
+  const [email, setEmail] = useState(false);
+  const [banner, setBanner] = useState(false);
+  const [important, setImportant] = useState(false);
+  const [duration, setDuration] = useState("24h");
+  const [image, setImage] = useState<{ id: string; url: string } | null>(null);
+  const [placement, setPlacement] = useState<Placement>("home");
+  const [later, setLater] = useState(false);
+  const [at, setAt] = useState("");
+  const [missing, setMissing] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [editing, setEditing] = useState<Announcement | null>(null);
+  const confirm = useConfirm();
+  const file = useRef<HTMLInputElement>(null);
+
+  const loadTold = useCallback(() => {
+    Promise.all([api<{ items: Told[] }>("GET", "/tell-clients"), api<Announcement[]>("GET", "/announcements")]).then(([t, a]) => { setTold(t.items); setNotices(a); setErr(null); }, (e: ApiError) => setErr(e.message));
+  }, []);
+  useEffect(() => {
+    loadTold();
+    api<Place[]>("GET", "/locations").then(setLocations, () => {});
+    if (manager) {
+      api<{ plan?: string; features?: Record<string, boolean> }>("GET", "/settings").then((s) => {
+        const on = (s.plan === "growth" || s.plan === "signature") && s.features?.marketing !== false;
+        setMarketing(on);
+        if (on) api<Segment[]>("GET", "/segments").then(setSegments, () => {});
+      }, () => {});
+    }
+  }, [loadTold, manager]);
+  useEffect(() => { if (!locationId && locations[0]) setLocationId(locations[0].id); }, [locations, locationId]);
+
+  const canMarket = manager && marketing;
+  const offer = kind === "offer";
+  const bannerAudience = who === "everyone" || who === "segment";
+  // What each place can't do right now, and why (shown in place of its hint).
+  const blocked = {
+    notice: offer ? "Offers can't be notices. Use a banner, push or email." : "",
+    push: "",
+    email: canMarket ? "" : manager ? "Emails come with Marketing on Growth and Signature." : "Emails are for owners and admins.",
+    banner: !canMarket ? (manager ? "Banners come with Marketing on Growth and Signature." : "Banners are for owners and admins.") : !bannerAudience ? "Banners show to everyone or a segment." : "",
+  };
+  const on = { notice: notice && !blocked.notice, push, email: email && !blocked.email, banner: banner && !blocked.banner };
+  const anywhere = on.notice || on.push || on.email || on.banner;
+
+  const reset = () => { setTitle(""); setMessage(""); setImportant(false); setImage(null); setLater(false); setAt(""); setMissing(null); };
+  const send = () => {
+    const miss = [!title.trim() && "a title", !message.trim() && "the message", !anywhere && "where it goes", (who === "location" || who === "booked_at_location") && !locationId && "a location", who === "segment" && !segmentId && "a segment", on.banner && !image && "the banner picture", later && !at && "when to send it"].filter(Boolean);
+    if (miss.length) { setMissing(`Add ${miss.join(", ")}.`); return; }
+    setMissing(null);
+    let out: { message?: string } = {};
+    void confirm.run(async (ack) => {
+      out = await api("POST", "/tell-clients", {
+        kind, title: title.trim(), message: message.trim(),
+        audience: { type: who, locationId: who === "location" || who === "booked_at_location" ? locationId : null, bookedWithinDays: within, segmentId: who === "segment" ? segmentId : null },
+        places: { notice: on.notice, push: on.push, email: on.email, banner: on.banner && image ? { imageFileId: image.id, placement, linkType: "none" } : null },
+        importance: on.notice && important ? "important" : "info",
+        duration, startsAt: later && at ? new Date(at).toISOString() : null, acknowledge: ack,
+      });
+    }, () => { say(out.message ?? "Sent."); reset(); loadTold(); });
+  };
+  const pick = async (f: File | undefined) => {
+    if (!f) return;
+    setUploading(true);
+    try { const u = await upload(f, "banner"); setImage({ id: u.id, url: u.publicUrl ?? u.url }); } catch (e) { say((e as ApiError).message); } finally { setUploading(false); if (file.current) file.current.value = ""; }
+  };
+  const takeDown = async (a: Announcement) => {
+    try { await api("POST", `/announcements/${a.id}/end`, {}); say(`“${a.title}” is taken down.`); loadTold(); } catch (e) { say((e as ApiError).message); }
+  };
+
+  const placeBox = (key: keyof typeof on, label: string, hint: string, set: (v: boolean) => void) => (
+    <label className={`tcplace${on[key] ? " on" : ""}${blocked[key] ? " off" : ""}`}>
+      <input type="checkbox" checked={on[key]} disabled={!!blocked[key]} onChange={(e) => set(e.target.checked)} aria-describedby={`tc-${key}`} />
+      <span><b>{label}</b><span id={`tc-${key}`}>{blocked[key] || hint}</span></span>
+    </label>
+  );
+  const noticeFor = (t: Told) => (t.place === "notice" ? notices.find((n) => n.id === t.id) : undefined);
+
+  return (
+    <>
+      <div className="pagehead"><div><h1>Tell clients</h1><p className="muted">Say it once, then choose who and where: a notice in the app, a banner, a push notification or an email.</p></div></div>
+      {err && <Notice kind="error" title="This didn't load">{err}</Notice>}
+      <div className="tcgrid">
+        <section className="card tccompose" aria-label="Write it">
+          <div className="seg" role="group" aria-label="What is it?" style={{ alignSelf: "flex-start" }}>
+            <button type="button" aria-pressed={!offer} onClick={() => { setKind("news"); setNotice(true); }}>Studio news</button>
+            <button type="button" aria-pressed={offer} disabled={!canMarket} title={canMarket ? undefined : "Offers are for owners and admins, with Marketing on Growth and Signature."} onClick={() => setKind("offer")}>An offer</button>
+          </div>
+          <span className="hint">{offer ? "Offers only reach people who agreed to marketing, and can't be notices." : "News reaches everyone it's about: a closure, a change, something people need to know."}</span>
+          <label className="fld"><span>Title <span className="hint" style={{ fontWeight: 400 }}>{title.length}/80</span></span><input aria-label="Title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={offer ? "e.g. Bring a friend free this weekend" : "e.g. Lift out of order"} /></label>
+          <label className="fld"><span>Message <span className="hint" style={{ fontWeight: 400 }}>{message.length}/500</span></span><textarea aria-label="Message" rows={4} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={offer ? "What it is, when, and how to get it." : "What's happening, and what people need to do."} /></label>
+          <div className="fld"><b>Who</b>
+            <span className="row" style={{ flexWrap: "wrap" }}>
+              <select aria-label="Who" value={who} onChange={(e) => setWho(e.target.value as Who)}>
+                <option value="everyone">Everyone</option>
+                <option value="location">People who come to one location</option>
+                <option value="booked_at_location">People booked at a location soon</option>
+                {canMarket && <option value="segment">A segment</option>}
+              </select>
+              {(who === "location" || who === "booked_at_location") && <select aria-label="Location" value={locationId} onChange={(e) => setLocationId(e.target.value)}>{locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>}
+              {who === "booked_at_location" && <select aria-label="Booked within" value={within} onChange={(e) => setWithin(Number(e.target.value))}>{[1, 3, 7, 14].map((d) => <option key={d} value={d}>in the next {d === 1 ? "day" : `${d} days`}</option>)}</select>}
+              {who === "segment" && <select aria-label="Segment" value={segmentId} onChange={(e) => setSegmentId(e.target.value)}><option value="">Choose a segment</option>{segments.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.count})</option>)}</select>}
+            </span>
+          </div>
+          <div className="fld"><b>Where</b>
+            <div className="tcplaces" role="group" aria-label="Where">
+              {placeBox("notice", "Notice in the app", "At the top of Home and Book a class until it ends.", setNotice)}
+              {placeBox("push", "Push notification", offer ? "Only people who agreed to marketing pushes." : "To everyone it's about.", setPush)}
+              {placeBox("email", "Email", offer ? "Only people who agreed to marketing emails." : "To everyone it's about.", setEmail)}
+              {placeBox("banner", "Banner", "A picture in the app, on the page you choose.", setBanner)}
+            </div>
+          </div>
+          {on.notice && <label className="check"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} /> Important (in red, for disruptions and safety)</label>}
+          {(on.notice || on.banner) && <label className="fld">How long it shows<select aria-label="How long it shows" value={duration} onChange={(e) => setDuration(e.target.value)}>{DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+          {on.banner && (
+            <div className="fld"><b>Banner</b>
+              <span className="row" style={{ flexWrap: "wrap" }}>
+                {image && <img src={image.url} alt="The banner picture" className="tcbanimg" />}
+                <button type="button" className="btn sm" disabled={uploading} onClick={() => file.current?.click()}>{uploading ? "Uploading…" : image ? "Change picture" : "Upload a picture"}</button>
+                <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden aria-label="Banner picture" onChange={(e) => void pick(e.target.files?.[0])} />
+                <select aria-label="Show it on" value={placement} onChange={(e) => setPlacement(e.target.value as Placement)}>{Object.entries(PLACEMENTS).map(([v, l]) => <option key={v} value={v}>On {l}</option>)}</select>
+              </span>
+              <span className="hint">A wide picture works best (about 3:1).</span>
+            </div>
+          )}
+          <span className="row" style={{ flexWrap: "wrap" }}>
+            <div className="seg" role="group" aria-label="When">
+              <button type="button" aria-pressed={!later} onClick={() => setLater(false)}>Now</button>
+              <button type="button" aria-pressed={later} onClick={() => setLater(true)}>Schedule</button>
+            </div>
+            {later && <input type="datetime-local" aria-label="When to send" value={at} onChange={(e) => setAt(e.target.value)} />}
+          </span>
+          {missing && <p className="warntext" role="alert">{missing}</p>}
+          <span className="row"><button type="button" className="btn primary" disabled={confirm.busy} onClick={send}>{later ? "Schedule" : "Send"}</button><span className="hint">You're asked once, with how many people it reaches.</span></span>
+          {confirm.node}
+        </section>
+        <div className="tcside">
+          <section className="card" aria-label="How it looks">
+            <h2>How it looks</h2>
+            {on.notice && <div className={`annbar ${important ? "important" : "info"}`}><span className="ic" aria-hidden="true">{important ? "!" : "i"}</span><div><b>{title || "Your title"}</b> {message || "Your message"}</div></div>}
+            {on.push && <div className="tcpush"><span className="ap" aria-hidden="true">{(studio?.name ?? "S")[0]}</span><div><b>{title || "Your title"}</b><span>{(message || "Your message").slice(0, 110)}</span></div><i>now</i></div>}
+            {on.email && <div className="tcmail"><span className="hint">Subject</span><b>{title || "Your title"}</b><p>{message || "Your message"}</p><span className="btn sm" aria-hidden="true">Open the app</span></div>}
+            {on.banner && <div className="tcban" style={image ? { backgroundImage: `linear-gradient(90deg, rgba(0,0,0,.55), rgba(0,0,0,.1)), url(${image.url})` } : undefined}><b>{title || "Your title"}</b><span>{message.slice(0, 80)}</span></div>}
+            {!anywhere && <span className="hint">Choose where it goes to see it here.</span>}
+          </section>
+          <section className="card" aria-label="What clients have been told">
+            <h2>What clients have been told</h2>
+            {!told && !err && <p className="loading">Loading…</p>}
+            {told?.slice(0, 12).map((t) => {
+              const n = noticeFor(t);
+              return (
+                <div key={`${t.place}${t.id}`} className="tchist" aria-label={t.title}>
+                  <span className="tcpl">{t.place === "notice" ? "Notice" : t.place === "banner" ? "Banner" : "Email"}</span>
+                  <span style={{ minWidth: 0, flex: 1 }}><b>{t.title}</b><br /><span className="hint">{when(t.at)} · {t.detail}{n ? ` · ${n.state === "showing" ? `showing until ${when(n.endsAt)}` : n.state === "scheduled" ? `starts ${when(n.startsAt)}` : "ended"}` : ""}</span></span>
+                  {n && n.state !== "ended" && <span className="row"><button type="button" className="btn ghost sm" onClick={() => setEditing(n)}>Edit</button><button type="button" className="btn ghost sm danger" onClick={() => void takeDown(n)}>Take down</button></span>}
+                </div>
+              );
+            })}
+            {told && !told.length && <p className="muted">Nothing yet. What you send shows here.</p>}
+          </section>
+        </div>
+      </div>
+      {editing && <EditNotice a={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); say("Notice updated. A push already sent stays as it was."); loadTold(); }} />}
+      {toast}
+    </>
+  );
+}
+
+/** Fix a typo or change how long a notice shows. (A push already sent can't be changed.) */
+function EditNotice({ a, onClose, onDone }: { a: Announcement; onClose(): void; onDone(): void }) {
+  const [title, setTitle] = useState(a.title);
+  const [message, setMessage] = useState(a.message);
+  const [important, setImportant] = useState(a.importance === "important");
+  const local = (iso: string) => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const [ends, setEnds] = useState(local(a.endsAt));
+  const confirm = useConfirm();
+  return (
+    <Modal title="Edit notice" onClose={onClose} onSubmit={() => void confirm.run(() => api("PATCH", `/announcements/${a.id}`, { title: title.trim(), message: message.trim(), importance: important ? "important" : "info", endsAt: new Date(ends).toISOString() }), onDone)} footer={<>
+      <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy || !title.trim() || !message.trim() || !ends}>Save</button>
+    </>}>
+      <label className="fld">Title<input aria-label="Notice title" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+      <label className="fld">Message<textarea aria-label="Notice message" rows={4} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} /></label>
+      <label className="check"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} /> Important (in red)</label>
+      <label className="fld">Shows until<input type="datetime-local" aria-label="Shows until" value={ends} onChange={(e) => setEnds(e.target.value)} /></label>
+      <span className="hint">A push notification that's already gone out stays as it was.</span>
+      {confirm.node}
+    </Modal>
+  );
+}

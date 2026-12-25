@@ -33,7 +33,7 @@ The menu on the left is grouped by what you're doing. Related pages share one me
 - **Setup:** one item, with tabs for Class types, Templates, Locations and rooms, Closures and holidays, Studio rules and Features.
 - **Account:** Preferences.
 
-Front of House see Home, Schedule, Communication, Pickups (shop orders and rewards to hand over), Feedback and Preferences. Instructors see My day, My schedule, Cover requests, My reviews, My pay and Preferences.
+Front of House see Home, Schedule, Inbox, Tell clients, Pickups (shop orders and rewards to hand over), Feedback and Preferences. Instructors see My day, My schedule, Cover requests, My reviews, My pay and Preferences.
 
 The menu only shows features your studio has switched on (see **Features** below), so yours may be shorter.
 
@@ -254,14 +254,14 @@ Press **Send to our team** when you're done. If anything changes afterwards, edi
 
 ## Tell clients
 
-**Communication, Tell clients** is the one place to tell clients anything. Write a title and message once, then choose:
+**Tell clients** (under Day to day) is the one place to tell clients anything. Write a title and message once, then choose:
 
 - **What it is:** **Studio news** (a closure, a change, something people need to know) reaches everyone it's about. **An offer** only reaches people who agreed to marketing, and can't be a notice.
 - **Who:** everyone, people who come to one location, people booked at a location in the next few days, or a segment.
 - **Where:** a **notice in the app** (at the top of Home and Book a class; tick **Important** for disruptions), a **banner** (Growth and Signature), a **push notification** and/or an **email**. Each shows how many people it reaches.
 - **When:** now, or scheduled.
 
-You see how it looks before sending, and you're asked once, with the numbers. What you send still shows under Announcements, Banners and Campaigns, and the right-hand list shows everything clients have been told lately. Front of House can send studio news; offers, banners and emails are for owners and admins.
+You see how it looks before sending, and you're asked once, with the numbers. The right-hand list shows everything clients have been told lately; a notice that's still showing can be edited or taken down there. Front of House can send studio news; offers, banners and emails are for owners and admins.
 
 ## Automations
 
