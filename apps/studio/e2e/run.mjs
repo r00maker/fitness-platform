@@ -1183,6 +1183,78 @@ try {
       // Marketing: segments, banners, loyalty, referrals.
       await nav("Marketing");
       await p.getByRole("heading", { name: "Marketing", level: 1 }).waitFor();
+      // Emails: a blank email with a button, live preview, saved, and a test copy sent to me.
+      const emName = `Winter newsletter ${label}`, emSubject = `Winter at the studio ${label}`;
+      await p.getByRole("button", { name: "+ New email" }).click();
+      await dialog.getByRole("listitem").filter({ hasText: "A blank email" }).click();
+      const designer = p.getByRole("region", { name: "Email designer" });
+      await designer.waitFor({ timeout: 8000 });
+      await designer.getByLabel("Email name").fill(emName);
+      await designer.getByLabel("Subject line").fill(emSubject);
+      await designer.getByLabel("Block 2 text").fill("Hi {{first_name}}, here's what's on this winter.");
+      await designer.getByLabel("Block to add").selectOption("button");
+      await designer.getByRole("button", { name: "+ Add", exact: true }).click();
+      await designer.getByLabel("Block 3 button label").fill("See the timetable");
+      await designer.getByLabel("Block 3 button link").fill("https://harbour.example.com/timetable");
+      await p.waitForFunction((t) => (document.querySelector('iframe[title="Email preview"]')?.getAttribute("srcdoc") ?? "").includes(t), "See the timetable", { timeout: 8000 }).catch(() => {});
+      const srcdoc = await p.locator('iframe[title="Email preview"]').getAttribute("srcdoc").catch(() => "");
+      ok(`${label}: the email preview is filled in as clients will see it`, (srcdoc ?? "").includes("Hi Chloe") && (srcdoc ?? "").includes("See the timetable") && /unsubscribe/i.test(srcdoc ?? "") && (await designer.locator(".eminbox").innerText()).includes(emSubject));
+      if (label === "desk") await shot("email-designer");
+      await designer.getByRole("button", { name: "Save", exact: true }).click();
+      await p.locator(".toast", { hasText: "Saved." }).waitFor({ timeout: 8000 }).catch(() => {});
+      const emails = await call(owner, "GET", "/emails");
+      const em = emails.find((e) => e.name === emName);
+      ok(`${label}: the email is saved`, !!em && em.subject === emSubject && em.purpose === "marketing");
+      await designer.getByRole("button", { name: "Send me a test" }).click();
+      await p.locator(".toast", { hasText: "test copy is on its way" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a test copy is sent to me`, (await p.locator(".toast").innerText().catch(() => "")).includes("test copy is on its way"));
+      await designer.getByRole("button", { name: "← Emails" }).click();
+      await p.getByRole("button", { name: `Open ${emName}` }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: it's listed with the other emails`, (await p.getByRole("button", { name: `Open ${emName}` }).count()) === 1);
+      if (label === "desk") await shot("emails");
+      // Campaigns: Zoe agrees to marketing emails; the campaign asks first with the numbers, then sends.
+      await call(await signIn("zoe@client.test"), "PATCH", "/me/marketing", { marketingEmail: true });
+      await p.getByRole("button", { name: "Campaigns", exact: true }).click();
+      const cpName = `Winter send ${label}`;
+      await p.getByRole("button", { name: "+ New campaign" }).click();
+      await dialog.getByLabel("Campaign name").fill(cpName);
+      await dialog.getByLabel("Email", { exact: true }).selectOption({ label: emName });
+      await dialog.getByRole("button", { name: "Save and send…" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const cpAsk = p.getByRole("region", { name: "Campaigns" }).getByRole("alertdialog");
+      await cpAsk.waitFor({ timeout: 8000 }).catch(() => {});
+      const cpText = await cpAsk.innerText().catch(() => "");
+      ok(`${label}: sending asks first, with how many get it and how many are skipped`, new RegExp(`Send “${emSubject}” to \\d+ (person|people) now\\?`).test(cpText) && /haven't agreed to marketing emails/.test(cpText), cpText);
+      if (label === "desk") await shot("campaign-send");
+      await cpAsk.getByRole("button", { name: "Yes, go ahead" }).click();
+      const cpRow = p.getByRole("row", { name: cpName });
+      await cpRow.getByText("Sent", { exact: true }).waitFor({ timeout: 8000 }).catch(() => {});
+      const cp = (await call(owner, "GET", "/campaigns")).find((x) => x.name === cpName);
+      ok(`${label}: the campaign is sent to people who agreed`, cp?.status === "sent" && cp.recipients >= 1 && cp.skipped >= 1 && /Sent/.test(await cpRow.innerText().catch(() => "")), JSON.stringify(cp));
+      // A scheduled one can be cancelled, and any can be removed after asking.
+      const laterName = `Next week ${label}`;
+      await p.getByRole("button", { name: "+ New campaign" }).click();
+      await dialog.getByLabel("Campaign name").fill(laterName);
+      await dialog.getByLabel("Email", { exact: true }).selectOption({ label: emName });
+      await dialog.getByRole("button", { name: "At a set time" }).click();
+      await dialog.getByLabel("Send at").fill(new Date(Date.now() + 7 * 86400000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16));
+      await dialog.getByRole("button", { name: "Save and schedule…" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await cpAsk.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: scheduling asks first too`, /^Schedule/m.test((await cpAsk.innerText().catch(() => "")).split("\n").slice(1).join("\n")) || /Schedule “/.test(await cpAsk.innerText().catch(() => "")));
+      await cpAsk.getByRole("button", { name: "Yes, go ahead" }).click();
+      const laterRow = p.getByRole("row", { name: laterName });
+      await laterRow.getByText("Scheduled", { exact: true }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: and it's scheduled`, (await call(owner, "GET", "/campaigns")).some((x) => x.name === laterName && x.status === "scheduled"));
+      await laterRow.getByRole("button", { name: "Cancel", exact: true }).click();
+      await laterRow.getByText("Cancelled", { exact: true }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a scheduled campaign can be cancelled`, (await call(owner, "GET", "/campaigns")).some((x) => x.name === laterName && x.status === "cancelled"));
+      await laterRow.getByRole("button", { name: "Remove…" }).click();
+      await laterRow.getByRole("button", { name: "Remove campaign" }).click();
+      await laterRow.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: and removed after asking`, !(await call(owner, "GET", "/campaigns")).some((x) => x.name === laterName));
+      ok(`${label}: Campaigns fits`, await noHScroll());
+      await p.getByRole("button", { name: "Segments", exact: true }).click();
       // Segments: a rule with a live count, saved, then deleted after asking.
       const segName = `Came at least once ${label}`;
       await p.getByRole("button", { name: "+ New segment" }).click();
@@ -1415,7 +1487,7 @@ try {
       // Change who covers, then end cover, from the class.
       await inApp(`/classes/${arrangeClass.id}`);
       await p.getByRole("button", { name: "End cover" }).waitFor({ timeout: 10000 }).catch(() => {});
-      ok(`${label}: a covered class offers Change cover and End cover, not Arrange cover`, (await p.getByRole("button", { name: "End cover" }).count()) === 1 && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 0, `end=${await p.getByRole("button", { name: "End cover" }).count()} arrange=${await p.getByRole("button", { name: "Arrange cover" }).count()} url=${p.url()} head=${(await p.locator(".classhead").innerText().catch(() => "")).replace(/\n/g, " / ")} actions=${(await p.locator(".actions").allInnerTexts().catch(() => [])).join(" | ")}`);
+      ok(`${label}: a covered class offers Change cover and End cover, not Arrange cover`, (await p.getByRole("button", { name: "End cover" }).count()) === 1 && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 0, `end=${await p.getByRole("button", { name: "End cover" }).count()} arrange=${await p.getByRole("button", { name: "Arrange cover" }).count()} url=${p.url()} head=${(await p.locator(".classhead").innerText().catch(() => "")).replace(/\n/g, " / ")} actions=${(await p.locator(".actions").allInnerTexts().catch(() => [])).join(" | ")} dialogs=${JSON.stringify(await p.locator('[role="dialog"] h2').allInnerTexts().catch(() => []))}`);
       await p.getByRole("button", { name: "Edit", exact: true }).click();
       await dialog.getByText(/is covering for Ana Lim/).waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: Edit says who's covering, and how to change or end it`, /Kai Wong is covering for Ana Lim\. Choose Ana Lim to end cover, or someone else to change it\./.test(await dialog.innerText()));
