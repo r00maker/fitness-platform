@@ -45,6 +45,7 @@ const I = {
   coin: <><circle cx="12" cy="12" r="8" /><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.6.8-2.6 2s1.1 1.6 2.6 2c1.6.4 2.7.9 2.7 2.1 0 1.2-1.2 2-2.7 2-1.2 0-2.2-.5-2.7-1.3M12 6.5v11" /></>,
   bag: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>,
   store: <><path d="M4 9 5.5 4h13L20 9" /><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z" /><path d="M5.5 13.5V20h13v-6.5M10 20v-4h4v4" /></>,
+  megaphone: <path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zM16 8.5a4 4 0 0 1 0 7M18.5 6a7.5 7.5 0 0 1 0 12" />,
   chat: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
   pack: <><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" /><path d="M4 8.5 12 13l8-4.5M12 13v7" /></>,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
@@ -75,7 +76,7 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
     { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
     ...(studio.role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
-    ...(studio.role !== "instructor" ? [{ to: "/inbox", label: "Inbox", icon: "chat" as const }, { to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
+    ...(studio.role !== "instructor" ? [{ to: "/inbox", label: "Inbox", icon: "chat" as const }, { to: "/tell", label: "Tell clients", icon: "megaphone" as const }, { to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
   ];
   // As in the preview: Clients, Leads, Sales, Packages and Fees together, for owners and admins.
   const sales = studio.role === "owner" || studio.role === "admin"

@@ -18,7 +18,7 @@ Owners and admins see:
 - **Setup:** your classes, locations, rules, payments, booking page and features, as tabs.
 - **Account:** Preferences.
 
-Front of House see Home, Schedule, Communication, Pickups, Feedback and Preferences. Instructors see My day, My schedule, Cover requests, My reviews, My pay and Preferences.
+Front of House see Home, Schedule, Inbox, Tell clients, Pickups, Feedback and Preferences. Instructors see My day, My schedule, Cover requests, My reviews, My pay and Preferences.
 
 The menu only shows the features your studio has switched on, so yours may be shorter. See [Your plan and features](#plan-and-features).
 

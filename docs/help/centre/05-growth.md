@@ -3,20 +3,25 @@ id: tell-clients
 title: Telling clients something
 category: Growth
 summary: One place to send news or offers, as an app notice, banner, push notification or email.
-keywords: tell clients, announcement, notice, news, message all clients, email blast, push notification, banner, offer, promotion, broadcast
+keywords: tell clients, announcement, notice, news, message all clients, email blast, push notification, banner, offer, promotion, broadcast, take down, closure, important
 ---
-**Communication, Tell clients** is the one place to tell clients anything. Write a title and message once, then choose:
+**Tell clients** (under **Day to day**) is the one place to tell clients anything. Write a title and message once, then choose:
 
 1. **What it is:**
    - **Studio news** (a closure, a change, something people need to know) reaches everyone it's about.
    - **An offer** only reaches people who agreed to marketing.
 2. **Who:** everyone, people who come to one location, people booked at a location in the next few days, or a segment.
-3. **Where:** a notice in the app (tick **Important** for disruptions), a banner, a push notification and/or an email. Each shows how many people it reaches.
-4. **When:** now, or scheduled.
+3. **Where:** a notice in the app (at the top of Home and Book a class; tick **Important** to show it in red, for disruptions), a banner (upload a wide picture and choose the page it shows on), a push notification and/or an email. Offers can't be notices, and banners show to everyone or a segment.
+4. **How long** a notice or banner shows: from 2 hours to a week.
+5. **When:** now, or scheduled.
 
 ![Tell clients: write once, choose who and where, and see how many it reaches.](img/tell.webp)
 
-You see how it looks before sending, and you're asked once, with the numbers. Front of House can send studio news; offers, banners and emails are for owners and admins.
+You see how it looks before sending, and you're asked once, with how many people each place reaches. Push notifications and emails can't be taken back once they've gone.
+
+**What clients have been told** lists everything sent lately: notices, banners and emails. A notice that's still showing (or scheduled) can be **edited** (to fix a typo or change when it ends) or **taken down** early, which also cancels a push that hasn't gone yet. A push that's already been sent stays as it was.
+
+Front of House can send studio news as notices and push notifications; offers, banners and emails are for owners and admins, with Marketing on Growth and Signature.
 
 ---
 id: automations

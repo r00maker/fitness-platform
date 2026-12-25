@@ -365,7 +365,7 @@ try {
       ok(`${label}: Cancel class`, /Cancelled/.test(await p.locator(".classhead").innerText()) && (await p.getByRole("button", { name: "Edit" }).count()) === 0);
       // Clients: the list, then Zoe's page.
       if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
-      await p.getByRole("link", { name: "Clients" }).click();
+      await p.getByRole("link", { name: "Clients", exact: true }).click();
       await p.getByRole("heading", { name: "Clients", exact: true }).waitFor();
       await p.locator(".tbl tbody tr.click").first().waitFor();
       const heads = (await p.locator(".tbl th").allInnerTexts()).join("|");
@@ -626,7 +626,7 @@ try {
       ok(`${label}: Invoice design fits`, await noHScroll());
 
       // Setup: class types (with teaching lists) and templates.
-      const nav = async (name) => { if (label === "phone") await p.getByRole("button", { name: "Menu" }).click(); await p.locator(".navitem", { hasText: name }).click(); };
+      const nav = async (name) => { if (label === "phone") await p.getByRole("button", { name: "Menu" }).click(); await p.locator(".navitem").filter({ hasText: new RegExp(`^${name}$`) }).click(); };
       await nav("Class types");
       await p.getByRole("heading", { name: "Class types", level: 1 }).waitFor();
       const classesSec = p.getByRole("region", { name: "Classes" });
@@ -1069,6 +1069,7 @@ try {
       { const g = await call(owner, "GET", "/gift-cards/settings");
         ok(`${label}: gift cards go on sale with the amounts set`, await p.getByLabel("Sell gift cards").isChecked() && g.giftCardsEnabled === true && g.giftCardAmounts?.join() === "5000,10000", `${JSON.stringify({ on: g.giftCardsEnabled, a: g.giftCardAmounts })} ${await p.locator(".toast").innerText().catch(() => "")}`); }
       ok(`${label}: Shop fits`, await noHScroll());
+      if (label === "desk") await shot("gift-cards");
 
       // Inbox: reply to Mei (written in an hour ago: free); Raj wrote two days ago, so only a template (asks first).
       await nav("Inbox");
@@ -1128,7 +1129,39 @@ try {
         await p.getByRole("button", { name: "Keep it" }).click();
         ok(`${label}: and keeping it changes nothing`, /Connected/.test(await p.getByRole("region", { name: "WhatsApp" }).innerText().catch(() => "")) && (await p.getByRole("alertdialog").count()) === 0);
       }
-      if (label === "desk") await shot("gift-cards");
+      // Tell clients: studio news as an important notice with a push; it's listed, fixed and taken down. Offers can't be notices.
+      await nav("Tell clients");
+      await p.getByRole("heading", { name: "Tell clients", level: 1 }).waitFor();
+      const newsTitle = `Lift out of order ${label}`;
+      await p.getByLabel("Title").fill(newsTitle);
+      await p.getByLabel("Message").fill("Please use the stairs by reception today.");
+      await p.getByRole("checkbox", { name: /Push notification/ }).check();
+      await p.getByRole("checkbox", { name: /Important/ }).check();
+      const look = p.getByRole("region", { name: "How it looks" });
+      ok(`${label}: Tell clients shows how it looks`, (await look.locator(".annbar.important", { hasText: newsTitle }).count()) === 1 && (await look.locator(".tcpush", { hasText: newsTitle }).count()) === 1);
+      await p.getByRole("button", { name: "An offer" }).click();
+      ok(`${label}: an offer can't be a notice`, await p.getByRole("checkbox", { name: /Notice in the app/ }).isDisabled() && /Offers can't be notices/.test(await p.getByRole("group", { name: "Where" }).innerText()));
+      await p.getByRole("button", { name: "Studio news" }).click();
+      if (label === "desk") await shot("tell");
+      await p.getByRole("button", { name: "Send", exact: true }).click();
+      const tellAsk = p.getByRole("alertdialog");
+      await tellAsk.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: it asks once, with the numbers`, /an important notice in the app for \d+ (person|people), a push notification to \d+ (person|people)/.test(await tellAsk.innerText().catch(() => "")), await tellAsk.innerText().catch(() => ""));
+      await tellAsk.getByRole("button", { name: "Yes, go ahead" }).click();
+      const toldRow = p.getByRole("region", { name: "What clients have been told" }).locator(".tchist", { hasText: newsTitle });
+      await toldRow.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: it's sent and listed as showing`, /Important notice, push to \d+/.test(await toldRow.innerText().catch(() => "")) && /showing until/.test(await toldRow.innerText().catch(() => "")) && (await p.getByLabel("Title").inputValue()) === "");
+      const notes = await call(owner, "GET", "/announcements");
+      ok(`${label}: the notice is in the app for clients`, notes.some((a) => a.title === newsTitle && a.importance === "important" && a.state === "showing"));
+      await toldRow.getByRole("button", { name: "Edit" }).click();
+      await dialog.getByLabel("Notice message").fill("Please use the stairs by reception until 6pm.");
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: a notice can be fixed`, (await call(owner, "GET", "/announcements")).some((a) => a.title === newsTitle && /until 6pm/.test(a.message)));
+      await toldRow.getByRole("button", { name: "Take down" }).click();
+      await p.locator(".toast", { hasText: "taken down" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: and taken down`, (await call(owner, "GET", "/announcements")).some((a) => a.title === newsTitle && a.state === "ended") && /ended/.test(await toldRow.innerText().catch(() => "")));
+      ok(`${label}: Tell clients fits`, await noHScroll());
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);
