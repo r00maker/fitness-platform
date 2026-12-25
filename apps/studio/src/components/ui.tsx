@@ -111,6 +111,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className="navgrp">
             <h3>Growth</h3>
             <NavLink to="/reports" className="navitem"><Icon name="chart" />Reports</NavLink>
+            <NavLink to="/marketing" className="navitem"><Icon name="spark" />Marketing</NavLink>
           </div>
         )}
         {sales.length > 0 && (

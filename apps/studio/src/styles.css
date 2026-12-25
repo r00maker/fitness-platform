@@ -684,3 +684,28 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .tcpl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--sunk); border-radius: 6px; padding: 2px 6px; flex: none; margin-top: 1px; }
 @media (max-width: 900px) { .tcgrid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .tcplaces { grid-template-columns: 1fr; } }
+
+/* Marketing */
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.mcard { display: flex; flex-direction: column; gap: 8px; }
+.mcount { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; flex: none; }
+.mcount b { font-family: var(--display); font-size: 22px; }
+.mcount .muted { font-size: 11.5px; }
+.rulelist { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+.rules { display: flex; flex-direction: column; gap: 10px; }
+.rulerow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.rulerow > select { width: auto; min-width: 0; max-width: 100%; }
+.rulerow .fld { flex-direction: row; align-items: center; }
+.rulerow .fld input { width: 96px; }
+.rulehelp { flex-basis: 100%; }
+.pickset { display: flex; flex-wrap: wrap; gap: 6px 14px; flex-basis: 100%; }
+.segcount { margin-right: auto; font-size: 13.5px; }
+.segcount b { font-family: var(--display); font-size: 17px; }
+.banrow { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line-soft); font-size: 13.5px; flex-wrap: wrap; }
+.banrow:first-of-type { border-top: 0; }
+.banthumb { width: 120px; height: 40px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); flex: none; background: var(--sunk); }
+.banacts { flex-wrap: wrap; }
+.banpreview { width: 240px; max-width: 100%; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); background: var(--sunk); }
+.banpreview.empty { display: inline-flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12.5px; }
+.subhead { margin: 4px 0 0; font-size: 14px; }
+@media (max-width: 640px) { .banthumb { width: 96px; height: 32px; } }
