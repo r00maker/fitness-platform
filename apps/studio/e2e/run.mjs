@@ -631,7 +631,12 @@ try {
       await p.getByRole("heading", { name: "Class types", level: 1 }).waitFor();
       const classesSec = p.getByRole("region", { name: "Classes" });
       await classesSec.getByRole("row", { name: "Reformer Flow" }).waitFor({ timeout: 8000 }).catch(() => {});
-      ok(`${label}: Class types lists classes with who teaches and this week's count`, /Anyone who teaches/.test(await classesSec.getByRole("row", { name: "Reformer Flow" }).innerText().catch(() => "")) && /\b[1-9]\d*\b/.test(await classesSec.getByRole("row", { name: "Reformer Flow" }).locator("td.num").innerText().catch(() => "")));
+      // This week's count matches the calendar (on a weekend, earlier checks may have cancelled or moved them all).
+      const wk = await call(owner, "GET", `/calendar?view=week&date=${today}`);
+      const flowThisWeek = (wk.sessions ?? []).filter((x) => x.classType?.name === "Reformer Flow" && x.status === "scheduled").length;
+      // The counts load just after the table, so give them a moment.
+      await classesSec.getByRole("row", { name: "Reformer Flow" }).locator("td.num").filter({ hasText: new RegExp(`^\\s*${flowThisWeek}\\s*$`) }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Class types lists classes with who teaches and this week's count`, /Anyone who teaches/.test(await classesSec.getByRole("row", { name: "Reformer Flow" }).innerText().catch(() => "")) && (await classesSec.getByRole("row", { name: "Reformer Flow" }).locator("td.num").innerText().catch(() => "")).trim() === String(flowThisWeek), `shown ${await classesSec.getByRole("row", { name: "Reformer Flow" }).locator("td.num").innerText().catch(() => "?")}, calendar ${flowThisWeek}`);
       const barre = `Barre ${label}`;
       await p.getByRole("button", { name: "+ New class" }).click();
       await dialog.getByLabel("Name").fill(barre);
@@ -1183,7 +1188,61 @@ try {
       // Marketing: segments, banners, loyalty, referrals.
       await nav("Marketing");
       await p.getByRole("heading", { name: "Marketing", level: 1 }).waitFor();
+      // Journeys: a ready-made one goes live, Zoe is added and shows as in progress, then it's paused.
+      const recipeCard = p.getByRole("region", { name: "Journeys" }).locator(".mcard").filter({ has: p.getByRole("button", { name: "Use this" }) }).first();
+      await recipeCard.waitFor({ timeout: 8000 });
+      const recipeName = (await recipeCard.locator("b").innerText()).trim();
+      await recipeCard.getByRole("button", { name: "Use this" }).click();
+      const jed = p.getByRole("region", { name: "Journey editor" });
+      await jed.waitFor({ timeout: 8000 });
+      ok(`${label}: a ready-made journey opens as a draft with its steps`, (await jed.getByLabel("Journey name").inputValue()) === recipeName && (await jed.getByRole("group", { name: /^Step 1:/ }).count()) === 1 && /Draft/.test(await jed.locator(".emhead").innerText()));
+      if (label === "desk") await shot("journey-editor");
+      await jed.getByRole("button", { name: "Put live…" }).click();
+      const jAsk = jed.getByRole("alertdialog");
+      await jAsk.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: putting it live asks first, saying what will happen`, /will start running/.test(await jAsk.innerText().catch(() => "")));
+      await jAsk.getByRole("button", { name: "Yes, go ahead" }).click();
+      await jed.locator(".emhead .tag", { hasText: "Live" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: and it's live`, (await call(owner, "GET", "/journeys")).some((x) => x.name === recipeName && x.status === "live"));
+      await jed.getByRole("button", { name: "Add someone" }).click();
+      await dialog.getByLabel("Find a client").fill("zoe");
+      await dialog.locator(".pickrow", { hasText: "Zoe Lee" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      await jed.getByRole("button", { name: "Who's in it" }).click();
+      await dialog.getByText("Zoe Lee").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Zoe is added by hand and shows as in progress`, (await dialog.getByText("Zoe Lee").count()) >= 1);
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await jed.getByRole("button", { name: "Pause" }).click();
+      await jed.locator(".emhead .tag", { hasText: "Paused" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a journey can be paused`, (await call(owner, "GET", "/journeys")).some((x) => x.name === recipeName && x.status === "paused"));
+      await jed.getByRole("button", { name: "← Journeys" }).click();
+      // A blank journey: hasn't come for 30 days, wait, then a check whose Yes side sends a push.
+      const jName = `Win back ${label}`;
+      await p.getByRole("button", { name: "+ New journey" }).click();
+      await jed.waitFor({ timeout: 8000 });
+      await jed.getByLabel("Journey name").fill(jName);
+      await jed.getByLabel("Starts when they").selectOption("inactive");
+      await jed.getByLabel("Trigger days").fill("30");
+      await jed.getByLabel("Step to add", { exact: true }).selectOption("check");
+      await jed.getByRole("button", { name: "+ Add step" }).first().click();
+      await jed.getByLabel("Step 2 check", { exact: true }).selectOption("hasActivePackage");
+      await jed.getByLabel("Step to add (2Y)").selectOption("send_push");
+      await jed.getByRole("group", { name: "Step 2 Yes" }).getByRole("button", { name: "+ Add step" }).click();
+      await jed.getByLabel("Step 2Y.1 push title").fill("We miss you");
+      await jed.getByLabel("Step 2Y.1 push message").fill("Your package is waiting. Book a class this week?");
+      if (label === "desk") await shot("journey-branch");
+      await jed.getByRole("button", { name: "Save", exact: true }).click();
+      await p.locator(".toast", { hasText: "Saved." }).waitFor({ timeout: 8000 }).catch(() => {});
+      const jSaved = (await call(owner, "GET", "/journeys")).find((x) => x.name === jName);
+      const chk = jSaved?.definition.steps[1];
+      ok(`${label}: a blank journey with a yes/no check is saved`, jSaved?.definition.trigger.type === "inactive" && jSaved.definition.trigger.days === 30 && chk?.type === "check" && chk.rule.field === "hasActivePackage" && chk.yes[0]?.type === "send_push" && chk.yes[0].title === "We miss you", JSON.stringify(jSaved?.definition));
+      await jed.getByRole("button", { name: "Delete…" }).click();
+      await jed.getByRole("button", { name: "Delete journey" }).click();
+      await p.getByRole("region", { name: "Journeys" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a draft journey is deleted after asking`, !(await call(owner, "GET", "/journeys")).some((x) => x.name === jName));
+      ok(`${label}: Journeys fits`, await noHScroll());
       // Emails: a blank email with a button, live preview, saved, and a test copy sent to me.
+      await p.getByRole("button", { name: "Emails", exact: true }).click();
       const emName = `Winter newsletter ${label}`, emSubject = `Winter at the studio ${label}`;
       await p.getByRole("button", { name: "+ New email" }).click();
       await dialog.getByRole("listitem").filter({ hasText: "A blank email" }).click();
@@ -1343,6 +1402,33 @@ try {
       ok(`${label}: referrals are on, qualifying after two classes`, refs.referralsEnabled === true && refs.referralQualify === "classes_attended" && refs.referralQualifyValue === 2 && refs.howItWorks.some((x) => /attends 2 classes/.test(x)));
       if (label === "desk") await shot("referrals");
       ok(`${label}: Marketing fits`, await noHScroll());
+      // Automations: the journey for clients, and a team reminder added, previewed, switched off and removed.
+      await nav("Automations");
+      await p.getByRole("heading", { name: "Automations", level: 1 }).waitFor();
+      ok(`${label}: Automations lists journeys for clients`, (await p.getByRole("region", { name: "For clients" }).locator(".aurow", { hasText: recipeName }).count()) >= 1);
+      await p.getByRole("button", { name: "+ New team reminder" }).click();
+      await dialog.getByRole("radio").first().check();
+      const remName = `Jeff ${label}`;
+      await dialog.getByLabel("Reminder name").fill(remName);
+      await dialog.getByRole("button", { name: "Add and switch on" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const remRow = p.getByRole("region", { name: "For your team" }).locator(".aurow", { hasText: remName });
+      await remRow.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a team reminder is added from a ready-made one, switched on`, await remRow.getByLabel(`${remName} on`).isChecked().catch(() => false));
+      await remRow.getByRole("button", { name: "Preview" }).click();
+      await dialog.getByText("Right now").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: its preview shows what it would send right now`, /Right now/i.test(await dialog.innerText().catch(() => "")) && /Every day at/.test(await dialog.innerText().catch(() => "")));
+      if (label === "desk") await shot("automations-preview");
+      await dialog.getByRole("button", { name: "Done" }).click();
+      await remRow.getByLabel(`${remName} on`).click();
+      await p.waitForFunction((n) => !document.querySelector(`[aria-label="${n} on"]`)?.checked, remName, { timeout: 8000 }).catch(() => {});
+      ok(`${label}: it can be switched off`, (await call(owner, "GET", "/agents")).agents.some((a) => a.name === remName && a.enabled === false));
+      if (label === "desk") await shot("automations");
+      await remRow.getByRole("button", { name: "Remove…" }).click();
+      await remRow.getByRole("button", { name: "Remove reminder" }).click();
+      await remRow.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      ok(`${label}: and removed after asking`, !(await call(owner, "GET", "/agents")).agents.some((a) => a.name === remName));
+      ok(`${label}: Automations fits`, await noHScroll());
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
         await p.goto(`${APP}/schedule?view=week&date=${D}`);

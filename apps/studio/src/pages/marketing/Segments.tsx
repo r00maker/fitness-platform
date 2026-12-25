@@ -10,16 +10,16 @@ import { AskFirst, NumberField } from "./shared";
  * Used by Tell clients, banners, campaigns and journeys. The count is always worked out now, so
  * a segment's people change as clients do.
  */
-type Field = { group: string; kind: "number" | "choice" | "pick"; label: string; unit?: string; within?: boolean; help: string; options?: string[]; pick?: string };
-interface Options { segmentFields: Record<string, Field>; optionLabels: Record<string, string>; pick: Record<string, { id: string; name: string }[]> }
-type Rule = { field: string; op?: "at_least" | "at_most" | "between"; value?: number | string; value2?: number; ids?: string[]; withinDays?: number };
+export type Field = { group: string; kind: "number" | "choice" | "pick"; label: string; unit?: string; within?: boolean; help: string; options?: string[]; pick?: string };
+export interface Options { segmentFields: Record<string, Field>; optionLabels: Record<string, string>; pick: Record<string, { id: string; name: string }[]> }
+export type Rule = { field: string; op?: "at_least" | "at_most" | "between"; value?: number | string; value2?: number; ids?: string[]; withinDays?: number };
 interface Definition { match: "all" | "any"; rules: Rule[] }
 interface Segment { id: string; name: string; description: string | null; definition: Definition; count: number; rules: string[] }
 
 const OPS = { at_least: "at least", at_most: "at most", between: "between" } as const;
 
 /** A sensible first rule for a field. */
-function blank(field: string, f: Field): Rule {
+export function blank(field: string, f: Field): Rule {
   if (f.kind === "number") return { field, op: "at_least", value: 1 };
   if (f.kind === "choice") return { field, value: f.options?.[0] ?? "" };
   return { field, ids: [] };
@@ -87,7 +87,6 @@ function SegmentForm({ seg, opts, currency, onClose, onDone }: { seg: Segment | 
     return () => clearTimeout(t);
   }, [key, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const setRule = (i: number, r: Rule) => setRules(rules.map((x, k) => (k === i ? r : x)));
-  const groups = [...new Set(Object.values(fields).map((f) => f.group))];
   const firstField = Object.keys(fields)[0]!;
   return (
     <Modal wide title={seg ? `Edit “${seg.name}”` : "New segment"} onClose={onClose} onSubmit={() => void confirm.run(() => api(seg ? "PATCH" : "POST", seg ? `/segments/${seg.id}` : "/segments", { name: name.trim(), description: description.trim() || null, definition }), () => onDone(seg ? "Segment saved." : `“${name.trim()}” added.`))} footer={<>
@@ -106,42 +105,45 @@ function SegmentForm({ seg, opts, currency, onClose, onDone }: { seg: Segment | 
         </div>
       )}
       <div className="rules" role="group" aria-label="Filters">
-        {rules.map((r, i) => {
-          const f = fields[r.field]!;
-          const money = f.unit === "money";
-          return (
-            <div key={i} className="rulerow">
-              <select aria-label={`Filter ${i + 1}`} value={r.field} onChange={(e) => setRule(i, blank(e.target.value, fields[e.target.value]!))}>
-                {groups.map((g) => <optgroup key={g} label={g}>{Object.entries(fields).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</optgroup>)}
-              </select>
-              {f.kind === "number" && <>
-                <select aria-label={`Filter ${i + 1} comparison`} value={r.op} onChange={(e) => setRule(i, { ...r, op: e.target.value as Rule["op"], value2: e.target.value === "between" ? Math.max(Number(r.value ?? 0), 1) * 2 : undefined })}>{Object.entries(OPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-                <NumberField label="" aria={`Filter ${i + 1} value`} value={money ? Number(r.value ?? 0) / 100 : Number(r.value ?? 0)} step={money ? 1 : 1} suffix={money ? currency : f.unit} onChange={(v) => setRule(i, { ...r, value: Math.max(0, money ? Math.round((v ?? 0) * 100) : (v ?? 0)) })} />
-                {r.op === "between" && <NumberField label="" aria={`Filter ${i + 1} up to`} value={money ? (r.value2 ?? 0) / 100 : (r.value2 ?? 0)} suffix={`and ${money ? currency : f.unit}`} onChange={(v) => setRule(i, { ...r, value2: Math.max(0, money ? Math.round((v ?? 0) * 100) : (v ?? 0)) })} />}
-              </>}
-              {f.kind === "choice" && <select aria-label={`Filter ${i + 1} value`} value={String(r.value ?? "")} onChange={(e) => setRule(i, { ...r, value: e.target.value })}>{(f.options ?? []).map((o) => <option key={o} value={o}>{opts.optionLabels[o] ?? o}</option>)}</select>}
-              {f.kind === "pick" && (
-                <div className="pickset" role="group" aria-label={`Filter ${i + 1} choices`}>
-                  {(opts.pick[f.pick!] ?? []).map((o) => (
-                    <label key={o.id} className="check"><input type="checkbox" checked={r.ids?.includes(o.id) ?? false} onChange={(e) => setRule(i, { ...r, ids: e.target.checked ? [...(r.ids ?? []), o.id] : (r.ids ?? []).filter((x) => x !== o.id) })} />{o.name}</label>
-                  ))}
-                  {!(opts.pick[f.pick!] ?? []).length && <span className="hint">Nothing to choose from yet.</span>}
-                </div>
-              )}
-              {f.within && (
-                <label className="check"><input type="checkbox" checked={!!r.withinDays} onChange={(e) => setRule(i, { ...r, withinDays: e.target.checked ? 30 : undefined })} />in the last</label>
-              )}
-              {f.within && r.withinDays && <NumberField label="" aria={`Filter ${i + 1} days`} value={r.withinDays} min={1} suffix="days" onChange={(v) => setRule(i, { ...r, withinDays: Math.max(1, v ?? 1) })} />}
-              <button type="button" className="btn ghost sm" aria-label={`Remove filter ${i + 1}`} onClick={() => setRules(rules.filter((_, k) => k !== i))}>Remove</button>
-              <span className="hint rulehelp">{f.help}</span>
-            </div>
-          );
-        })}
+        {rules.map((r, i) => <RuleRow key={i} r={r} label={`Filter ${i + 1}`} opts={opts} currency={currency} set={(nr) => setRule(i, nr)} onRemove={() => setRules(rules.filter((_, k) => k !== i))} />)}
         <span><button type="button" className="btn sm" disabled={rules.length >= 20} onClick={() => setRules([...rules, blank(firstField, fields[firstField]!)])}>+ Add a filter</button></span>
         {!rules.length && <span className="hint">With no filters, the segment is every client.</span>}
       </div>
       {preview && "rules" in preview && preview.rules.length > 0 && <div className="preview-terms"><h4>Who's in it</h4><ul className="rulelist">{preview.rules.map((x) => <li key={x}>{x}</li>)}</ul></div>}
       {confirm.node}
     </Modal>
+  );
+}
+
+/** One filter: a field, then a comparison and value, a choice, or a pick list (and "in the last N days"). Used by segments and journey checks. */
+export function RuleRow({ r, label, opts, currency, set, onRemove }: { r: Rule; label: string; opts: Options; currency: string; set(r: Rule): void; onRemove?(): void }) {
+  const fields = opts.segmentFields;
+  const groups = [...new Set(Object.values(fields).map((f) => f.group))];
+  const f = fields[r.field]!;
+  const money = f.unit === "money";
+  return (
+    <div className="rulerow">
+      <select aria-label={label} value={r.field} onChange={(e) => set(blank(e.target.value, fields[e.target.value]!))}>
+        {groups.map((g) => <optgroup key={g} label={g}>{Object.entries(fields).filter(([, x]) => x.group === g).map(([k, x]) => <option key={k} value={k}>{x.label}</option>)}</optgroup>)}
+      </select>
+      {f.kind === "number" && <>
+        <select aria-label={`${label} comparison`} value={r.op} onChange={(e) => set({ ...r, op: e.target.value as Rule["op"], value2: e.target.value === "between" ? Math.max(Number(r.value ?? 0), 1) * 2 : undefined })}>{Object.entries(OPS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        <NumberField label="" aria={`${label} value`} value={money ? Number(r.value ?? 0) / 100 : Number(r.value ?? 0)} suffix={money ? currency : f.unit} onChange={(v) => set({ ...r, value: Math.max(0, money ? Math.round((v ?? 0) * 100) : (v ?? 0)) })} />
+        {r.op === "between" && <NumberField label="" aria={`${label} up to`} value={money ? (r.value2 ?? 0) / 100 : (r.value2 ?? 0)} suffix={`and ${money ? currency : f.unit}`} onChange={(v) => set({ ...r, value2: Math.max(0, money ? Math.round((v ?? 0) * 100) : (v ?? 0)) })} />}
+      </>}
+      {f.kind === "choice" && <select aria-label={`${label} value`} value={String(r.value ?? "")} onChange={(e) => set({ ...r, value: e.target.value })}>{(f.options ?? []).map((o) => <option key={o} value={o}>{opts.optionLabels[o] ?? o}</option>)}</select>}
+      {f.kind === "pick" && (
+        <div className="pickset" role="group" aria-label={`${label} choices`}>
+          {(opts.pick[f.pick!] ?? []).map((o) => (
+            <label key={o.id} className="check"><input type="checkbox" checked={r.ids?.includes(o.id) ?? false} onChange={(e) => set({ ...r, ids: e.target.checked ? [...(r.ids ?? []), o.id] : (r.ids ?? []).filter((x) => x !== o.id) })} />{o.name}</label>
+          ))}
+          {!(opts.pick[f.pick!] ?? []).length && <span className="hint">Nothing to choose from yet.</span>}
+        </div>
+      )}
+      {f.within && <label className="check"><input type="checkbox" checked={!!r.withinDays} onChange={(e) => set({ ...r, withinDays: e.target.checked ? 30 : undefined })} />in the last</label>}
+      {f.within && r.withinDays && <NumberField label="" aria={`${label} days`} value={r.withinDays} min={1} suffix="days" onChange={(v) => set({ ...r, withinDays: Math.max(1, v ?? 1) })} />}
+      {onRemove && <button type="button" className="btn ghost sm" aria-label={`Remove ${label.toLowerCase()}`} onClick={onRemove}>Remove</button>}
+      <span className="hint rulehelp">{f.help}</span>
+    </div>
   );
 }

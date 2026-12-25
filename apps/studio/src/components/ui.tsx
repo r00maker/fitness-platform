@@ -41,6 +41,7 @@ const I = {
   badge: <><rect x="4" y="5" width="16" height="15" rx="2" /><circle cx="12" cy="11" r="2.6" /><path d="M8 17.5a4 4 0 0 1 8 0M9.5 5V3.5h5V5" /></>,
   wallet: <><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3" /><rect x="4" y="8" width="16" height="11" rx="2" /><circle cx="15.5" cy="13.5" r="1.3" /></>,
   chart: <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />,
+  flow: <path d="M6 4h4v4H6zM14 16h4v4h-4zM8 8v4a2 2 0 0 0 2 2h6v2" />,
   spark: <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6" />,
   coin: <><circle cx="12" cy="12" r="8" /><path d="M14.5 9.2c-.5-.8-1.4-1.2-2.5-1.2-1.5 0-2.6.8-2.6 2s1.1 1.6 2.6 2c1.6.4 2.7.9 2.7 2.1 0 1.2-1.2 2-2.7 2-1.2 0-2.2-.5-2.7-1.3M12 6.5v11" /></>,
   bag: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></>,
@@ -112,6 +113,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <h3>Growth</h3>
             <NavLink to="/reports" className="navitem"><Icon name="chart" />Reports</NavLink>
             <NavLink to="/marketing" className="navitem"><Icon name="spark" />Marketing</NavLink>
+            <NavLink to="/automations" className="navitem"><Icon name="flow" />Automations</NavLink>
           </div>
         )}
         {sales.length > 0 && (

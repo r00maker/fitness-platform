@@ -27,12 +27,14 @@ Front of House can send studio news as notices and push notifications; offers, b
 
 ---
 id: marketing
-title: Marketing: emails, campaigns, segments, banners, loyalty and referrals
+title: Marketing: journeys, emails, campaigns, segments, banners, loyalty and referrals
 category: Growth
-summary: Design emails and send campaigns, group clients by what they do, put banners in the app, run loyalty points and refer-a-friend.
-keywords: marketing, email, newsletter, email design, campaign, send email to clients, test email, unsubscribe, segment, group of clients, filter clients, banner, promo picture, loyalty, points, rewards, refer a friend, referral, referral code, give points
+summary: Set up journeys that run by themselves, design emails and send campaigns, group clients by what they do, put banners in the app, run loyalty points and refer-a-friend.
+keywords: marketing, journey, automation, drip, welcome series, win back, trigger, yes no branch, email, newsletter, email design, campaign, send email to clients, test email, unsubscribe, segment, group of clients, filter clients, banner, promo picture, loyalty, points, rewards, refer a friend, referral, referral code, give points
 ---
 **Growth, Marketing** (owners and admins, with Marketing on Growth and Signature) has these tabs.
+
+**Journeys** run by themselves. Start from a ready-made journey (its emails are made for you too) or a blank one. A journey starts **when a client** does something: creates an account, books their first class, attends a class, reaches their Nth class, buys a package, has a package about to expire, uses their last class, stops a membership, hasn't come for a number of days, joins a segment, refers a friend who qualifies, or receives a gift card. Then add **steps**, which run top to bottom: wait, send an email, a push or a WhatsApp template, add or remove a tag, give a reward, or tell the team. A **Check** step (anything you can filter clients by) or a **Wait for** step (books a class, comes to a class or buys a package, within a set time) splits into **Yes** and **No**, each with its own steps. Under **About this journey**, set an optional **goal** (reaching it counts as a success and stops the journey for them), whether each client goes through it once or each time, and whether messages due overnight wait until the morning. **Put live…** asks first and says what will happen. Once live, **Add someone** starts a client on it by hand (try it on yourself), **Who's in it** shows who's in progress, finished or left early (take someone out if you need to), and **Pause** holds everyone where they are. Changes to a live journey apply to people who start after you save. Delete a journey once it's paused or still a draft.
 
 **Emails** are designs for campaigns and journeys. **+ New email** starts from a blank email or a ready-made one (a welcome, an intro offer, "we miss you", a milestone, last class used). Build it from blocks: heading, text (with **bold**, *italic*, links, and personal details like {{first_name}}), image, button, divider, space, one of your packages with its price, social links, or two columns side by side. Move blocks up and down, and set your colours, fonts, button shape and logo under **Colours, fonts and logo**. The preview on the right is exactly what clients get, filled in with sample details. Choose the **kind**: a **marketing** email only goes to people who agreed to marketing emails and ends with an unsubscribe link; a **service** email is about their account or bookings and goes to everyone it's sent to, so don't use it for offers. **Send me a test** emails a copy to you. You can also duplicate an email or delete it (if a journey or a waiting campaign uses it, you're told which, to change them first).
 
@@ -53,12 +55,12 @@ category: Growth
 summary: Everything that runs by itself: journeys for clients and reminders for your team.
 keywords: automation, journey, drip, welcome email, win back, follow up, team reminder, agent, workflow, notification to staff
 ---
-**Automations** lists everything that runs by itself:
+**Growth, Automations** (owners and admins) lists everything that runs by itself:
 
 - **For clients (Growth and Signature):** journeys, such as welcoming new members, winning back people who stopped coming, and following up intro offers.
 - **For your team (Signature):** reminders that tell staff (never clients) about things, in the bell and as push notifications. For example: classes needing cover, quiet classes the night before, tomorrow's teaching line-up, classes without an instructor.
 
-To set up a team reminder, pick a ready-made one, name it, and adjust when it runs, what it checks and who it tells. **Preview** shows exactly what it would send right now.
+Journeys open in **Marketing, Journeys**. To add a team reminder, choose **+ New team reminder**, pick a ready-made one and name it; it's switched on straight away. Switch any of them on or off, **Preview** what it would send right now, or **Remove** it (you're asked first). Changing when a reminder runs, what it checks and who it tells is coming to the studio app; for now, remove it and add another.
 
 Team reminders never see client names, contact details, health notes, payments or pay, and never change anything.
 
