@@ -84,7 +84,7 @@ p { margin: 0; }
 .seg { display: inline-flex; background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { border: 0; background: transparent; padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
-select, input[type="text"], input[type="email"], input[type="search"], input:not([type]) { height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--surface); min-width: 0; }
+select, input[type="text"], input[type="email"], input[type="search"], input[type="password"], input[type="url"], input[type="tel"], input:not([type]) { height: 36px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--surface); min-width: 0; }
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; font-size: 13px; }
 .field input { height: 44px; font-size: 16px; font-weight: 400; }
 .notice { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 10px; font-size: 13.5px; }
@@ -764,3 +764,12 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .startpick.on { border-color: var(--accent); background: var(--accent-soft); }
 .startpick input { margin-top: 3px; flex: none; }
 @media (max-width: 1000px) { .jgrid { grid-template-columns: 1fr; } .jside { position: static; } }
+
+/* Ads funnel */
+.fnlgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+.fnl { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 10px; background: var(--sunk); }
+.fnlhead { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 600; }
+.fnlhead b { font-family: var(--display); font-size: 22px; }
+.fnlbar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.fnlbar span { display: block; height: 100%; background: var(--chart); border-radius: 999px; }
+.fnl.rev { background: var(--accent-soft); }
