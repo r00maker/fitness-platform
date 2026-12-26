@@ -172,7 +172,8 @@ try {
       } else ok(`${label}: week as a list on phones`, (await p.locator(".dayhead").count()) === 7);
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click();
       if (label === "desk") {
-        await p.locator(".mc").first().waitFor();
+        // The month grid replaces the week's while it loads, so wait for it to settle.
+        await p.waitForFunction(() => document.querySelectorAll(".mc").length >= 28, null, { timeout: 10000 }).catch(() => {});
         const cells = await p.locator(".mc").count();
         ok(`${label}: month in whole weeks (${cells})`, cells % 7 === 0 && cells >= 28);
         ok(`${label}: month shows time and instructor`, /\d(am|pm) · Ana/.test(await p.locator(".mchip").first().innerText()));
@@ -1142,6 +1143,13 @@ try {
       // Tell clients: studio news as an important notice with a push; it's listed, fixed and taken down. Offers can't be notices.
       await nav("Tell clients");
       await p.getByRole("heading", { name: "Tell clients", level: 1 }).waitFor();
+      // Write it for me: a sentence becomes a title and message to check (the test server's stand-in writer).
+      const writer = p.getByRole("region", { name: "Write it for me" });
+      await writer.getByLabel("What's it about?").fill("lift broken today, use the stairs");
+      await writer.getByRole("button", { name: "Write a draft" }).click();
+      await p.waitForFunction(() => (document.querySelector('[aria-label="Title"]')?.value ?? "") === "Lift out of order today", null, { timeout: 8000 }).catch(() => {});
+      ok(`${label}: Write it for me fills in the title and message to check`, (await p.getByLabel("Title").inputValue()) === "Lift out of order today" && /stairs by reception/.test(await p.getByLabel("Message").inputValue()) && /AI credits? left/.test(await writer.innerText()), await writer.innerText());
+      if (label === "desk") await shot("tell-writer");
       const newsTitle = `Lift out of order ${label}`;
       await p.getByLabel("Title").fill(newsTitle);
       await p.getByLabel("Message").fill("Please use the stairs by reception today.");
@@ -1152,6 +1160,10 @@ try {
       await p.getByRole("button", { name: "An offer" }).click();
       ok(`${label}: an offer can't be a notice`, await p.getByRole("checkbox", { name: /Notice in the app/ }).isDisabled() && /Offers can't be notices/.test(await p.getByRole("group", { name: "Where" }).innerText()));
       await p.getByRole("button", { name: "Studio news" }).click();
+      // Shows until a date and time chosen: tomorrow at 6pm.
+      await p.getByLabel("How long it shows").selectOption("custom");
+      const untilLocal = `${plusDays(today, 1)}T18:00`;
+      await p.getByLabel("Shows until").fill(untilLocal);
       if (label === "desk") await shot("tell");
       await p.getByRole("button", { name: "Send", exact: true }).click();
       const tellAsk = p.getByRole("alertdialog");
@@ -1163,6 +1175,11 @@ try {
       ok(`${label}: it's sent and listed as showing`, /Important notice, push to \d+/.test(await toldRow.innerText().catch(() => "")) && /showing until/.test(await toldRow.innerText().catch(() => "")) && (await p.getByLabel("Title").inputValue()) === "");
       const notes = await call(owner, "GET", "/announcements");
       ok(`${label}: the notice is in the app for clients`, notes.some((a) => a.title === newsTitle && a.importance === "important" && a.state === "showing"));
+      // The time is read in the browser's own time zone, as the person typing it means it.
+      const untilMs = await p.evaluate((u) => new Date(u).getTime(), untilLocal);
+      ok(`${label}: it shows until the date and time chosen`, notes.some((a) => a.title === newsTitle && Math.abs(Date.parse(a.endsAt) - untilMs) < 60_000), JSON.stringify(notes.find((a) => a.title === newsTitle)?.endsAt));
+      const allN = p.getByRole("region", { name: "All notices" });
+      ok(`${label}: All notices lists it under Showing now`, (await allN.getByRole("group", { name: "Showing now" }).locator(".noticerow", { hasText: newsTitle }).count()) === 1);
       await toldRow.getByRole("button", { name: "Edit" }).click();
       await dialog.getByLabel("Notice message").fill("Please use the stairs by reception until 6pm.");
       await dialog.getByRole("button", { name: "Save" }).click();
@@ -1171,6 +1188,8 @@ try {
       await toldRow.getByRole("button", { name: "Take down" }).click();
       await p.locator(".toast", { hasText: "taken down" }).waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: and taken down`, (await call(owner, "GET", "/announcements")).some((a) => a.title === newsTitle && a.state === "ended") && /ended/.test(await toldRow.innerText().catch(() => "")));
+      await allN.getByRole("group", { name: "Ended recently" }).locator(".noticerow", { hasText: newsTitle }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: and then under Ended recently, saying when it was taken down`, /taken down/.test(await allN.getByRole("group", { name: "Ended recently" }).locator(".noticerow", { hasText: newsTitle }).innerText().catch(() => "")));
       // Banners can go to people who come to one location.
       await p.getByLabel("Who").selectOption("location");
       ok(`${label}: a banner can go to people who come to one location`, await p.getByRole("checkbox", { name: /Banner/ }).isEnabled());
@@ -1637,7 +1656,9 @@ try {
       ok(`${label}: the one-step cover is listed as Covered too`, /Covered by Kai Wong/.test(await coveredHere("6:30pm").innerText().catch(() => "")));
       // Change who covers, then end cover, from the class.
       await inApp(`/classes/${arrangeClass.id}`);
-      await p.getByRole("button", { name: "End cover" }).waitFor({ timeout: 10000 }).catch(() => {});
+      // Wait until the page has settled with the cover buttons (it can redraw just after loading).
+      await p.waitForFunction(() => [...document.querySelectorAll(".actions button")].some((b) => b.textContent === "End cover"), null, { timeout: 10000 }).catch(() => {});
+      await p.getByRole("button", { name: "End cover" }).waitFor({ timeout: 5000 }).catch(() => {});
       ok(`${label}: a covered class offers Change cover and End cover, not Arrange cover`, (await p.getByRole("button", { name: "End cover" }).count()) === 1 && (await p.getByRole("button", { name: "Arrange cover" }).count()) === 0, `end=${await p.getByRole("button", { name: "End cover" }).count()} arrange=${await p.getByRole("button", { name: "Arrange cover" }).count()} url=${p.url()} head=${(await p.locator(".classhead").innerText().catch(() => "")).replace(/\n/g, " / ")} actions=${(await p.locator(".actions").allInnerTexts().catch(() => [])).join(" | ")} dialogs=${JSON.stringify(await p.locator('[role="dialog"] h2').allInnerTexts().catch(() => []))}`);
       await p.getByRole("button", { name: "Edit", exact: true }).click();
       await dialog.getByText(/is covering for Ana Lim/).waitFor({ timeout: 8000 }).catch(() => {});

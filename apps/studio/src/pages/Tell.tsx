@@ -21,9 +21,9 @@ type Placement = "home" | "schedule" | "packages";
 interface Place { id: string; name: string }
 interface Segment { id: string; name: string; count: number }
 interface Told { id: string; place: "notice" | "banner" | "email"; title: string; at: string; detail: string }
-interface Announcement { id: string; title: string; message: string; importance: "info" | "important"; startsAt: string; endsAt: string; state: "showing" | "scheduled" | "ended" }
+interface Announcement { id: string; title: string; message: string; importance: "info" | "important"; startsAt: string; endsAt: string; state: "showing" | "scheduled" | "ended"; audience: "everyone" | "location" | "booked_at_location"; locationId: string | null; bookedWithinDays: number; pushedTo: number; endedEarlyAt: string | null }
 
-const DURATIONS: [string, string][] = [["2h", "2 hours"], ["end_of_day", "Until the end of today"], ["24h", "24 hours"], ["3d", "3 days"], ["1w", "1 week"]];
+const DURATIONS: [string, string][] = [["2h", "2 hours"], ["end_of_day", "Until the end of today"], ["24h", "24 hours"], ["3d", "3 days"], ["1w", "1 week"], ["custom", "Until a date and time I choose"]];
 const PLACEMENTS: Record<Placement, string> = { home: "Home", schedule: "Book a class", packages: "Packages" };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
@@ -52,6 +52,8 @@ export function Tell() {
   const [banner, setBanner] = useState(false);
   const [important, setImportant] = useState(false);
   const [duration, setDuration] = useState("24h");
+  const [until, setUntil] = useState("");
+  const [writerOn, setWriterOn] = useState(false);
   const [image, setImage] = useState<{ id: string; url: string } | null>(null);
   const [placement, setPlacement] = useState<Placement>("home");
   const [later, setLater] = useState(false);
@@ -68,6 +70,8 @@ export function Tell() {
   useEffect(() => {
     loadTold();
     api<Place[]>("GET", "/locations").then(setLocations, () => {});
+    // "Write it for me" is an AI workflow (Signature); front desk sees it too when it's on.
+    api<{ features?: Record<string, boolean> }>("GET", "/settings").then((s) => setWriterOn(!!s.features?.agents), () => {});
     if (manager) {
       api<{ plan?: string; features?: Record<string, boolean> }>("GET", "/settings").then((s) => {
         const on = (s.plan === "growth" || s.plan === "signature") && s.features?.marketing !== false;
@@ -90,9 +94,9 @@ export function Tell() {
   const on = { notice: notice && !blocked.notice, push, email: email && !blocked.email, banner: banner && !blocked.banner };
   const anywhere = on.notice || on.push || on.email || on.banner;
 
-  const reset = () => { setTitle(""); setMessage(""); setImportant(false); setImage(null); setLater(false); setAt(""); setMissing(null); };
+  const reset = () => { setTitle(""); setMessage(""); setImportant(false); setImage(null); setLater(false); setAt(""); setUntil(""); setMissing(null); };
   const send = () => {
-    const miss = [!title.trim() && "a title", !message.trim() && "the message", !anywhere && "where it goes", (who === "location" || who === "booked_at_location") && !locationId && "a location", who === "segment" && !segmentId && "a segment", on.banner && !image && "the banner picture", later && !at && "when to send it"].filter(Boolean);
+    const miss = [!title.trim() && "a title", !message.trim() && "the message", !anywhere && "where it goes", (who === "location" || who === "booked_at_location") && !locationId && "a location", who === "segment" && !segmentId && "a segment", on.banner && !image && "the banner picture", later && !at && "when to send it", (on.notice || on.banner) && duration === "custom" && !until && "when it stops showing"].filter(Boolean);
     if (miss.length) { setMissing(`Add ${miss.join(", ")}.`); return; }
     setMissing(null);
     let out: { message?: string } = {};
@@ -102,7 +106,7 @@ export function Tell() {
         audience: { type: who, locationId: who === "location" || who === "booked_at_location" ? locationId : null, bookedWithinDays: within, segmentId: who === "segment" ? segmentId : null },
         places: { notice: on.notice, push: on.push, email: on.email, banner: on.banner && image ? { imageFileId: image.id, placement, linkType: "none" } : null },
         importance: on.notice && important ? "important" : "info",
-        duration, startsAt: later && at ? new Date(at).toISOString() : null, acknowledge: ack,
+        duration: on.notice || on.banner ? duration : "24h", endsAt: (on.notice || on.banner) && duration === "custom" && until ? new Date(until).toISOString() : null, startsAt: later && at ? new Date(at).toISOString() : null, acknowledge: ack,
       });
     }, () => { say(out.message ?? "Sent."); reset(); loadTold(); });
   };
@@ -128,6 +132,8 @@ export function Tell() {
       <div className="pagehead"><div><h1>Tell clients</h1><p className="muted">Say it once, then choose who and where: a notice in the app, a banner, a push notification or an email.</p></div></div>
       {err && <Notice kind="error" title="This didn't load">{err}</Notice>}
       <div className="tcgrid">
+        <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
+        {writerOn && <Writer offer={offer} onDraft={(d) => { setTitle(d.title); setMessage(d.message); if (d.important !== undefined) setImportant(d.important); }} />}
         <section className="card tccompose" aria-label="Write it">
           <div className="seg" role="group" aria-label="What is it?" style={{ alignSelf: "flex-start" }}>
             <button type="button" aria-pressed={!offer} onClick={() => { setKind("news"); setNotice(true); }}>Studio news</button>
@@ -159,6 +165,7 @@ export function Tell() {
           </div>
           {on.notice && <label className="check"><input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} /> Important (in red, for disruptions and safety)</label>}
           {(on.notice || on.banner) && <label className="fld">How long it shows<select aria-label="How long it shows" value={duration} onChange={(e) => setDuration(e.target.value)}>{DURATIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>}
+          {(on.notice || on.banner) && duration === "custom" && <label className="fld">Shows until<input type="datetime-local" aria-label="Shows until" value={until} onChange={(e) => setUntil(e.target.value)} /></label>}
           {on.banner && (
             <div className="fld"><b>Banner</b>
               <span className="row" style={{ flexWrap: "wrap" }}>
@@ -181,6 +188,7 @@ export function Tell() {
           <span className="row"><button type="button" className="btn primary" disabled={confirm.busy} onClick={send}>{later ? "Schedule" : "Send"}</button><span className="hint">You're asked once, with how many people it reaches.</span></span>
           {confirm.node}
         </section>
+        </div>
         <div className="tcside">
           <section className="card" aria-label="How it looks">
             <h2>How it looks</h2>
@@ -207,6 +215,7 @@ export function Tell() {
           </section>
         </div>
       </div>
+      <AllNotices notices={notices} locations={locations} onEdit={setEditing} onTakeDown={(a) => void takeDown(a)} />
       {editing && <EditNotice a={editing} onClose={() => setEditing(null)} onDone={() => { setEditing(null); say("Notice updated. A push already sent stays as it was."); loadTold(); }} />}
       {toast}
     </>
@@ -233,5 +242,71 @@ function EditNotice({ a, onClose, onDone }: { a: Announcement; onClose(): void; 
       <span className="hint">A push notification that's already gone out stays as it was.</span>
       {confirm.node}
     </Modal>
+  );
+}
+
+/** Draft the title and message from a sentence or two (an AI workflow, 1 AI credit). Nothing is sent. */
+function Writer({ offer, onDraft }: { offer: boolean; onDraft(d: { title: string; message: string; important?: boolean }): void }) {
+  const [brief, setBrief] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const write = async () => {
+    setBusy(true); setErr(null); setNote(null);
+    try {
+      if (offer) {
+        const r = await api<{ draft: { title?: string; text: string }; creditsLeft: number; note: string }>("POST", "/ai/write", { kind: "message", brief: brief.trim() });
+        onDraft({ title: r.draft.title ?? "", message: r.draft.text });
+        setNote(`${r.note} ${r.creditsLeft} AI ${r.creditsLeft === 1 ? "credit" : "credits"} left.`);
+      } else {
+        const r = await api<{ draft: { title: string; message: string; importance: "info" | "important" }; creditsLeft: number; note: string }>("POST", "/agents/write/announcement", { brief: brief.trim() });
+        onDraft({ title: r.draft.title, message: r.draft.message, important: r.draft.importance === "important" });
+        setNote(`${r.note} ${r.creditsLeft} AI ${r.creditsLeft === 1 ? "credit" : "credits"} left.`);
+      }
+    } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
+  };
+  return (
+    <section className="card writer" aria-label="Write it for me" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}><h2>✦ Write it for me</h2><span className="hint">1 AI credit a draft</span></div>
+      <label className="fld"><span>What's it about? <span className="hint" style={{ fontWeight: 400 }}>A sentence or two is plenty.</span></span><textarea aria-label="What's it about?" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={offer ? "e.g. bring a friend free this Saturday" : "e.g. lift broken at Keppel Bay today, use the stairs"} /></label>
+      <span className="row" style={{ flexWrap: "wrap" }}><button type="button" className="btn" disabled={busy || brief.trim().length < 3} onClick={() => void write()}>{busy ? "Writing…" : "Write a draft"}</button><span className="hint">It fills in the title and message below for you to check. Nothing is sent until you press Send.</span></span>
+      {note && <span className="hint">{note}</span>}
+      {err && <p className="warntext" role="alert">{err}</p>}
+    </section>
+  );
+}
+
+/** Every notice from the last month: showing now, scheduled, and ended recently. */
+function AllNotices({ notices, locations, onEdit, onTakeDown }: { notices: Announcement[]; locations: Place[]; onEdit(a: Announcement): void; onTakeDown(a: Announcement): void }) {
+  const who = (a: Announcement) => {
+    const loc = locations.find((l) => l.id === a.locationId)?.name ?? "a location";
+    return a.audience === "location" ? `People who come to ${loc}` : a.audience === "booked_at_location" ? `Booked at ${loc} in the next ${a.bookedWithinDays} days` : "Everyone";
+  };
+  const groups: [Announcement["state"], string][] = [["showing", "Showing now"], ["scheduled", "Scheduled"], ["ended", "Ended recently"]];
+  return (
+    <section className="card" aria-label="All notices" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <h2>All notices</h2>
+      <span className="muted">Notices at the top of Home and Book a class, from the last month.</span>
+      {groups.map(([st, label]) => {
+        const list = notices.filter((a) => a.state === st);
+        if (!list.length) return null;
+        return (
+          <div key={st} role="group" aria-label={label} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <h3 className="noticegrp">{label}</h3>
+            {list.map((a) => (
+              <div key={a.id} className={`noticerow ${a.importance}`} aria-label={a.title}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <b>{a.title}</b>{a.importance === "important" && <span className="tag bad" style={{ marginLeft: 6 }}>Important</span>}
+                  <br /><span>{a.message}</span>
+                  <br /><span className="hint">{who(a)} · {st === "scheduled" ? `starts ${when(a.startsAt)}, ` : `from ${when(a.startsAt)} `}{st === "ended" ? (a.endedEarlyAt ? `taken down ${when(a.endedEarlyAt)}` : `to ${when(a.endsAt)}`) : `until ${when(a.endsAt)}`}{a.pushedTo ? ` · push to ${a.pushedTo}` : ""}</span>
+                </span>
+                {st !== "ended" && <span className="row"><button type="button" className="btn ghost sm" onClick={() => onEdit(a)}>Edit</button><button type="button" className="btn ghost sm danger" onClick={() => onTakeDown(a)}>Take down</button></span>}
+              </div>
+            ))}
+          </div>
+        );
+      })}
+      {!notices.length && <p className="muted">No notices in the last month.</p>}
+    </section>
   );
 }

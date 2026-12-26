@@ -3,7 +3,7 @@ id: tell-clients
 title: Telling clients something
 category: Growth
 summary: One place to send news or offers, as an app notice, banner, push notification or email.
-keywords: tell clients, announcement, notice, news, message all clients, email blast, push notification, banner, offer, promotion, broadcast, take down, closure, important
+keywords: tell clients, announcement, notice, all notices, write it for me, ai draft, end date, news, message all clients, email blast, push notification, banner, offer, promotion, broadcast, take down, closure, important
 ---
 **Tell clients** (under **Day to day**) is the one place to tell clients anything. Write a title and message once, then choose:
 
@@ -12,7 +12,7 @@ keywords: tell clients, announcement, notice, news, message all clients, email b
    - **An offer** only reaches people who agreed to marketing.
 2. **Who:** everyone, people who come to one location, people booked at a location in the next few days, or a segment.
 3. **Where:** a notice in the app (at the top of Home and Book a class; tick **Important** to show it in red, for disruptions), a banner (upload a wide picture and choose the page it shows on), a push notification and/or an email. Offers can't be notices. Banners can show to anyone a notice can reach (everyone, people who come to a location, people booked there soon) or to a segment.
-4. **How long** a notice or banner shows: from 2 hours to a week.
+4. **How long** a notice or banner shows: from 2 hours to a week, or **until a date and time you choose**.
 5. **When:** now, or scheduled.
 
 ![Tell clients: write once, choose who and where, and see how many it reaches.](img/tell.webp)
@@ -21,7 +21,11 @@ You see how it looks before sending, and you're asked once, with how many people
 
 **Studio news or an offer?** If it promotes or sells something (a discount, a promo, a new package, bring-a-friend), it's an offer: by push and email it only reaches people who agreed to marketing. If it's something people need to know either way (a closure, a timetable change, a broken lift), it's news, and reaches everyone it's about. If you send studio news by push or email and it reads like a promotion (a percentage off, a price, "sale", "promo", "free class" and so on), you're asked first, with a suggestion to choose **An offer** instead. It's still your call.
 
+**Write it for me** (with AI workflows, on Signature) drafts the title and message from a sentence or two, such as "lift broken at Keppel Bay today, use the stairs". It fills in the form for you to check; nothing is sent until you press Send. Each draft uses 1 AI credit, and it tells you how many are left.
+
 **What clients have been told** lists everything sent lately: notices, banners and emails. A notice that's still showing (or scheduled) can be **edited** (to fix a typo or change when it ends) or **taken down** early, which also cancels a push that hasn't gone yet. A push that's already been sent stays as it was.
+
+**All notices**, at the bottom, lists every notice from the last month under **Showing now**, **Scheduled** and **Ended recently**, with who it's for, when it shows and how many got a push. Notices showing or scheduled can be edited or taken down there too; ended ones say when they were taken down.
 
 Front of House can send studio news as notices and push notifications; offers, banners and emails are for owners and admins, with Marketing on Growth and Signature.
 
