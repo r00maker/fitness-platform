@@ -105,7 +105,12 @@ export async function tellClientsRoutes(app: FastifyInstance) {
     }
     const now = new Date();
     const startsAt = input.startsAt && input.startsAt > now ? input.startsAt : now;
-    const endsAt = announcementEnd(input.duration, startsAt, org.timezone, null);
+    // How long it shows only matters for a notice or a banner.
+    const shows = !!(p.notice || p.banner);
+    const duration = !shows && input.duration === "custom" ? "24h" : input.duration;
+    if (duration === "custom" && !input.endsAt) throw badRequest("ends_needed", "Choose when it stops showing.");
+    const endsAt = announcementEnd(duration, startsAt, org.timezone, duration === "custom" ? input.endsAt : null);
+    if (shows && endsAt <= startsAt) throw badRequest("ends_before_start", "It needs to stop showing after it starts.");
     const ids = await audienceIds(db, org.id, input.audience, startsAt);
     if (!ids.length) throw conflict("nobody", "There's nobody in this audience yet.");
     const pushReach = p.push ? (offer ? await agreed(db, org.id, ids, "marketingPush") : ids.length) : 0;
