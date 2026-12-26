@@ -68,7 +68,14 @@ keywords: automation, journey, drip, welcome email, win back, follow up, team re
 - **For clients (Growth and Signature):** journeys, such as welcoming new members, winning back people who stopped coming, and following up intro offers.
 - **For your team (Signature):** reminders that tell staff (never clients) about things, in the bell and as push notifications. For example: classes needing cover, quiet classes the night before, tomorrow's teaching line-up, classes without an instructor.
 
-Journeys open in **Marketing, Journeys**. To add a team reminder, choose **+ New team reminder**, pick a ready-made one and name it; it's switched on straight away. Switch any of them on or off, **Preview** what it would send right now, or **Remove** it (you're asked first). Changing when a reminder runs, what it checks and who it tells is coming to the studio app; for now, remove it and add another.
+Journeys open in **Marketing, Journeys**. To add a team reminder, choose **+ New team reminder**, pick a ready-made one and name it, then set it up:
+
+- **What it checks:** cover classes coming up, quiet classes (fewer than a number of people, or a share of spots, optionally only some classes or locations), the teaching line-up, classes without an instructor, busy waitlists, or cover requests nobody has taken, looking a set number of days ahead.
+- **When it runs:** at a set time on the days you choose, or a number of hours before each class (for jobs about one class at a time).
+- **Who it tells:** owners, admins, Front of House and/or instructors, and any particular people. Never clients; instructors only hear about their own classes.
+- **What it can see:** class times, who teaches, booking numbers (never names) and cover. What the job needs is ticked and can't be unticked.
+
+The right-hand side shows exactly what it would send right now, as you change things. **Set up** changes a reminder later. Switch any of them on or off, **Preview** what it would send, or **Remove** it (you're asked first).
 
 Team reminders never see client names, contact details, health notes, payments or pay, and never change anything.
 

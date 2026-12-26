@@ -2,21 +2,23 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type ApiError } from "../lib/api";
 import { Notice, useToast } from "../components/ui";
-import { useConfirm } from "../components/Confirm";
 import { Modal } from "../components/Modal";
 import { AskFirst } from "./marketing/shared";
+import { ReminderEditor } from "./ReminderEditor";
+import type { AgentDefinition } from "@studio/shared";
 
 /**
  * Automations (owners and admins), as in the preview: everything that runs by itself, in one list.
  *  - For clients: journeys (Marketing, on Growth and Signature). Opening one goes to its editor.
  *  - For your team: reminders that tell staff (never clients) about things like cover classes or
- *    quiet classes (AI workflows, on Signature). Switch one on or off, see what it would send right
- *    now, add one from a ready-made starter, or remove it.
+ *    quiet classes (AI workflows, on Signature). Set one up (when it runs, what it checks, who it
+ *    tells, what it can see), switch it on or off, see what it would send right now, add one from a
+ *    ready-made starter, or remove it.
  */
 interface Item { id: string; for: "clients" | "team"; name: string; when: string; does: string; on: boolean; status: string; edit: { kind: "journey" | "team_reminder"; id: string } }
 interface Sections { clients: { available: boolean; note?: string } | null; team: { available: boolean; note?: string; starters?: { key: string; title: string; pitch: string }[] } | null }
-interface Starter { key: string; suggestedName: string; title: string; pitch: string; description: string; definition: unknown }
-interface Agent { id: string; name: string; definition: unknown }
+interface Starter { key: string; suggestedName: string; title: string; pitch: string; description: string; definition: AgentDefinition }
+interface Agent { id: string; name: string; definition: AgentDefinition }
 interface Preview { description: string; summary: string; messages: { to: string; role: string; title: string; body: string }[] }
 
 const JOURNEY_STATUS: Record<string, string> = { live: "On", paused: "Paused", draft: "Draft" };
@@ -28,6 +30,7 @@ export function Automations() {
   const [err, setErr] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [preview, setPreview] = useState<{ name: string; p: Preview } | null>(null);
+  const [editing, setEditing] = useState<{ id: string | null; name: string; definition: AgentDefinition; starter?: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
@@ -80,14 +83,16 @@ export function Automations() {
                 ? <AskFirst title={`Remove “${it.name}”?`} yes="Remove reminder" busy={busy} onYes={() => { setRemoving(null); void run(() => api("DELETE", `/agents/${it.id}`), `“${it.name}” removed.`); }} onNo={() => setRemoving(null)}>It stops running. Messages it already sent stay where they are.</AskFirst>
                 : <span className="row" style={{ flexWrap: "wrap" }}>
                   <label className="check"><input type="checkbox" aria-label={`${it.name} on`} checked={it.on} disabled={busy} onChange={(e) => void run(() => api("PATCH", `/agents/${it.id}`, { enabled: e.target.checked }), e.target.checked ? `“${it.name}” is on.` : `“${it.name}” is off.`)} /> On</label>
-                  <button type="button" className="btn sm" onClick={() => void showPreview(it)}>Preview</button>
+                  <button type="button" className="btn sm" onClick={() => { const a = agents.find((x) => x.id === it.id); if (a) setEditing({ id: a.id, name: a.name, definition: a.definition }); }}>Set up</button>
+                  <button type="button" className="btn ghost sm" onClick={() => void showPreview(it)}>Preview</button>
                   <button type="button" className="btn ghost sm danger" onClick={() => setRemoving(it.id)}>Remove…</button>
                 </span>}
             </div>
           )) : <p className="muted">No team reminders yet. Start from a ready-made one.</p>}
         </section>
       )}
-      {adding && <NewReminder onClose={() => setAdding(false)} onDone={(m) => { setAdding(false); say(m); load(); }} />}
+      {adding && <NewReminder onClose={() => setAdding(false)} onPick={(st, nm) => { setAdding(false); setEditing({ id: null, name: nm, definition: st.definition, starter: st.key }); }} />}
+      {editing && <ReminderEditor id={editing.id} name={editing.name} definition={editing.definition} starter={editing.starter} onClose={() => setEditing(null)} onDone={(m) => { setEditing(null); say(m); load(); }} />}
       {preview && (
         <Modal wide title={`What “${preview.name}” would send right now`} onClose={() => setPreview(null)} onSubmit={() => setPreview(null)} footer={<button type="submit" className="btn primary">Done</button>}>
           <span className="muted">{preview.p.description}</span>
@@ -101,17 +106,16 @@ export function Automations() {
   );
 }
 
-function NewReminder({ onClose, onDone }: { onClose(): void; onDone(m: string): void }) {
+function NewReminder({ onClose, onPick }: { onClose(): void; onPick(s: Starter, name: string): void }) {
   const [starters, setStarters] = useState<Starter[] | null>(null);
   const [pick, setPick] = useState<Starter | null>(null);
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const confirm = useConfirm();
   useEffect(() => { api<{ starters: Starter[] }>("GET", "/agents/starters").then((r) => setStarters(r.starters), (e: ApiError) => setErr(e.message)); }, []);
   return (
-    <Modal title="New team reminder" onClose={onClose} onSubmit={() => pick && name.trim() && void confirm.run(() => api("POST", "/agents", { name: name.trim(), starter: pick.key, definition: pick.definition }), () => onDone(`“${name.trim()}” is on.`))} footer={<>
+    <Modal title="New team reminder" onClose={onClose} onSubmit={() => pick && name.trim() && onPick(pick, name.trim())} footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy || !pick || !name.trim()}>Add and switch on</button>
+      <button type="submit" className="btn primary" disabled={!pick || !name.trim()}>Next: set it up</button>
     </>}>
       {err && <Notice kind="error">{err}</Notice>}
       {!starters && !err && <p className="loading">Loading…</p>}
@@ -124,8 +128,7 @@ function NewReminder({ onClose, onDone }: { onClose(): void; onDone(m: string): 
         ))}
       </div>
       {pick && <label className="fld">Name it<input aria-label="Reminder name" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} /></label>}
-      {pick && <span className="hint">{pick.description}. You can switch it off or remove it any time.</span>}
-      {confirm.node}
+      {pick && <span className="hint">{pick.description}. Next, adjust when it runs, what it checks and who it tells, and see what it would send.</span>}
     </Modal>
   );
 }
