@@ -303,8 +303,11 @@ try {
       // Move Leo to the 5pm class the next day.
       await p.locator(".person", { hasText: "Leo Ng" }).getByRole("button", { name: "Move" }).click();
       await dialog.getByRole("heading", { name: "Move Leo Ng" }).waitFor();
-      await dialog.locator(".pickrow", { hasText: "5pm" }).first().waitFor({ timeout: 5000 }).catch(() => {});
-      await dialog.locator(".pickrow", { hasText: "5pm" }).first().click();
+      // The next day's 5pm (other weeks' 5pm classes can be listed first, depending on today's date).
+      const nextDay = new Date(`${plusDays(D, 1)}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+      const fivePmRow = dialog.locator(".pickrow", { hasText: `${nextDay} 5pm` }).first();
+      await fivePmRow.waitFor({ timeout: 5000 }).catch(() => {});
+      await fivePmRow.click();
       await dialog.getByRole("button", { name: "Move booking" }).click();
       await dialog.getByRole("alertdialog").waitFor({ timeout: 4000 }).then(() => dialog.getByRole("button", { name: "Yes, go ahead" }).click()).catch(() => {});
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
@@ -1451,11 +1454,32 @@ try {
       await dialog.getByRole("radio").first().check();
       const remName = `Jeff ${label}`;
       await dialog.getByLabel("Reminder name").fill(remName);
+      await dialog.getByRole("button", { name: "Next: set it up" }).click();
+      // Set it up before it's added: 6:30pm, and admins too; the preview shows what it would send.
+      await dialog.getByRole("heading", { name: "New team reminder" }).waitFor({ timeout: 8000 });
+      await dialog.getByLabel("Time", { exact: true }).fill("18:30");
+      await dialog.getByRole("group", { name: "Roles" }).getByLabel("Admins").check();
+      await dialog.locator(".rempreview .preview-terms").waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: setting up a reminder shows what it would send right now`, /right now/i.test(await dialog.locator(".rempreview").innerText().catch(() => "")) && /6:30pm/.test(await dialog.locator(".rempreview").innerText().catch(() => "")), await dialog.locator(".rempreview").innerText().catch(() => ""));
+      if (label === "desk") await shot("reminder-editor");
       await dialog.getByRole("button", { name: "Add and switch on" }).click();
       await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const remDef = (await call(owner, "GET", "/agents")).agents.find((a) => a.name === remName)?.definition;
+      ok(`${label}: it's added with those settings`, remDef?.when.time === "18:30" && remDef.notify.roles.includes("admin"), JSON.stringify(remDef));
       const remRow = p.getByRole("region", { name: "For your team" }).locator(".aurow", { hasText: remName });
       await remRow.waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: a team reminder is added from a ready-made one, switched on`, await remRow.getByLabel(`${remName} on`).isChecked().catch(() => false));
+      // Change it later: warn about quiet classes (fewer than 5 booked), telling owners only.
+      await remRow.getByRole("button", { name: "Set up" }).click();
+      await dialog.getByLabel("Job", { exact: true }).selectOption("low_bookings");
+      await dialog.getByLabel("Fewer than", { exact: true }).fill("5");
+      const rolesG = dialog.getByRole("group", { name: "Roles" });
+      for (const r of ["Owners", "Admins", "Front of House", "Instructors"]) { const c = rolesG.getByLabel(r); if ((await c.isChecked()) !== (r === "Owners")) await c.click(); }
+      ok(`${label}: what the job needs to see is ticked and locked`, await dialog.getByRole("group", { name: "What it can see" }).getByLabel(/How many people are booked/).isChecked() && await dialog.getByRole("group", { name: "What it can see" }).getByLabel(/How many people are booked/).isDisabled());
+      await dialog.getByRole("button", { name: "Save" }).click();
+      await dialog.waitFor({ state: "detached", timeout: 8000 }).catch(() => {});
+      const remDef2 = (await call(owner, "GET", "/agents")).agents.find((a) => a.name === remName)?.definition;
+      ok(`${label}: a reminder's settings can be changed`, remDef2?.job.type === "low_bookings" && remDef2.job.below.value === 5 && remDef2.notify.roles.join() === "owner" && remDef2.sees.includes("booking_counts"), JSON.stringify(remDef2));
       await remRow.getByRole("button", { name: "Preview" }).click();
       await dialog.getByText("Right now").waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: its preview shows what it would send right now`, /Right now/i.test(await dialog.innerText().catch(() => "")) && /Every day at/.test(await dialog.innerText().catch(() => "")));
