@@ -27,10 +27,10 @@ Front of House can send studio news as notices and push notifications; offers, b
 
 ---
 id: marketing
-title: Marketing: journeys, emails, campaigns, segments, banners, loyalty and referrals
+title: Marketing: journeys, emails, campaigns, segments, banners, loyalty, ads and referrals
 category: Growth
-summary: Set up journeys that run by themselves, design emails and send campaigns, group clients by what they do, put banners in the app, run loyalty points and refer-a-friend.
-keywords: marketing, journey, automation, drip, welcome series, win back, trigger, yes no branch, email, newsletter, email design, campaign, send email to clients, test email, unsubscribe, segment, group of clients, filter clients, banner, promo picture, loyalty, points, rewards, refer a friend, referral, referral code, give points
+summary: Set up journeys that run by themselves, design emails and send campaigns, group clients by what they do, put banners in the app, run loyalty points, see what your ads bring in, and refer-a-friend.
+keywords: marketing, ads, facebook ads, instagram ads, google ads, lead ads, conversions api, pixel, funnel, journey, automation, drip, welcome series, win back, trigger, yes no branch, email, newsletter, email design, campaign, send email to clients, test email, unsubscribe, segment, group of clients, filter clients, banner, promo picture, loyalty, points, rewards, refer a friend, referral, referral code, give points
 ---
 **Growth, Marketing** (owners and admins, with Marketing on Growth and Signature) has these tabs.
 
@@ -45,6 +45,14 @@ keywords: marketing, journey, automation, drip, welcome series, win back, trigge
 **Banners** are pictures in the client app, on Home, Book a class or Packages. Each can open a package, a package category, a class type, gift cards, refer-a-friend or a web page when tapped, and shows to everyone, new clients (not been to a class yet), a segment, people who come to one location, or people booked at a location soon. Who sees it is checked each time a client opens the app. Set optional start and end times, change the order with the arrows, **Pause** one for now, and choose how often banners rotate. Each shows its views and taps.
 
 **Loyalty:** switch points on, name them (Points, Petals, Stars…), choose how clients earn (per class, or per amount spent) and when points expire (after a stretch without visits, which is recommended; after a set time; or never). **What clients see** shows how it reads in the app. Add **rewards**: free classes, a discount, studio credit, a gift card, or something in person (handed over under Pickups), each with its cost in points and, if you like, a limited number. **Give or take points** adds or removes points for one client with a reason, which they see in their history.
+
+**Ads** follows people from your ads to paying clients, and tells Meta and Google who actually paid.
+
+- **Results:** how many came in (lead forms, plus people who joined straight from an ad), joined and bought, and what their first purchases came to, over the last 30 days, 90 days or year. It's split by platform (Meta, Google, ClassPass, added by the studio) and by campaign, best first. The leads themselves are under **Leads** in the menu.
+- **Connect ads, Meta:** your Facebook Page ID and a Page access token (so leads from lead ads come in by themselves), and your dataset (pixel) ID and a Conversions API token, then tick **Send sign-ups and first purchases to Meta**. Email and phone are hashed before they're sent. Tokens are stored encrypted and never shown again; **Replace** or **Remove** them any time. With a test event code from Meta's Test events, **Send a test** checks it's working.
+- **Connect ads, Google:** paste the webhook address and key into your Google lead form, and tick **Let Google Ads read sign-ups and first purchases** for a private address that Google Ads reads on a schedule. The conversion names have to match the ones in Google Ads. **Make new keys…** replaces the key and address (you're asked first, because the old ones stop working straight away).
+- **Phone numbers:** the country code added to local numbers before matching.
+- **Follow-up:** switch it on to send new leads your first email straight away (with their own sign-up link, so they're matched when they join), an optional reminder after a few days if they haven't joined, and an alert to your team.
 
 **Referrals:** switch refer-a-friend on, choose when a friend qualifies (attends a number of classes, spends an amount, or buys a package, within a number of days of joining), what the client gets (studio credit, free classes or a discount), and an optional welcome gift for the friend. Set how long after joining a friend can still add a code, and an optional monthly limit per client. **Referred so far** lists every friend, who referred them and where they are (waiting, rewarded, over the limit, didn't qualify in time).
 

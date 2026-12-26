@@ -933,7 +933,9 @@ try {
 
       // Fees: two late-cancellation fees (charged by the owner's late cancel); waive one, mark the other paid.
       await call(owner, "PATCH", "/settings", { lateCancelFeeEnabled: true, lateCancelFeeCents: 1500 });
-      const soon = (await call(owner, "GET", `/calendar?view=week&date=${today}`)).sessions.filter((x) => x.status === "scheduled" && Date.parse(x.startsAt) > Date.now() + 3600_000 && x.classType.name === "Reformer Flow");
+      // This week and next (late in the week, this week alone may not have enough classes left).
+      const twoWeeks = [...(await call(owner, "GET", `/calendar?view=week&date=${today}`)).sessions, ...(await call(owner, "GET", `/calendar?view=week&date=${plusDays(today, 7)}`)).sessions];
+      const soon = twoWeeks.filter((x) => x.status === "scheduled" && Date.parse(x.startsAt) > Date.now() + 3600_000 && x.classType.name === "Reformer Flow").sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
       const feeFor = async (clientId, i) => {
         const b = await call(owner, "POST", "/bookings", { sessionId: soon[i].id, clientId, acknowledge: ["no_package", "late_booking", "late_cancel", "outside_booking_window", "client_double_booked"] });
         return call(owner, "POST", `/bookings/${b.id}/cancel`, { lateCancel: true, chargeLateFee: true, acknowledge: ["late_cancel", "fee_applies", "fee_not_final"] });
@@ -1401,6 +1403,45 @@ try {
       const refs = await call(owner, "GET", "/referrals/settings");
       ok(`${label}: referrals are on, qualifying after two classes`, refs.referralsEnabled === true && refs.referralQualify === "classes_attended" && refs.referralQualifyValue === 2 && refs.howItWorks.some((x) => /attends 2 classes/.test(x)));
       if (label === "desk") await shot("referrals");
+      // Ads: results, connecting Meta and Google (tokens never shown again), and follow-up for new leads.
+      await p.getByRole("button", { name: "Ads", exact: true }).click();
+      const fnl = p.getByRole("region", { name: "From ad to paying client" });
+      await fnl.locator(".fnl").first().waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: Ads shows the funnel from ad to paying client, by platform`, /Came in/.test(await fnl.innerText().catch(() => "")) && /Added by the studio/.test(await p.getByRole("region", { name: "By platform" }).innerText().catch(() => "")));
+      if (label === "desk") await shot("ads-results");
+      await p.getByRole("button", { name: "Connect ads" }).click();
+      const metaSec = p.getByRole("region", { name: "Meta (Facebook and Instagram)" });
+      await metaSec.getByLabel("Facebook Page ID").fill(label === "desk" ? "1234567890" : "1234567891");
+      await metaSec.getByRole("button", { name: "Save" }).first().click();
+      await p.locator(".toast", { hasText: "Page ID saved" }).waitFor({ timeout: 8000 }).catch(() => {});
+      if (await metaSec.getByLabel("Page access token").count()) {
+        await metaSec.getByLabel("Page access token").fill("EAAtest-page-token-0123456789abcdef");
+        await metaSec.getByLabel("Page access token").locator("xpath=..").getByRole("button", { name: "Save" }).click();
+      }
+      await metaSec.getByText("Stored encrypted").first().waitFor({ timeout: 8000 }).catch(() => {});
+      const adsS = await call(owner, "GET", "/ads/settings");
+      ok(`${label}: the Meta Page is connected, and its token isn't shown again`, adsS.meta.pageId === (label === "desk" ? "1234567890" : "1234567891") && adsS.meta.pageConnected === true && !JSON.stringify(adsS).includes("EAAtest") && !(await metaSec.innerText()).includes("EAAtest"));
+      const gSec = p.getByRole("region", { name: "Google" });
+      ok(`${label}: the Google key is hidden until shown`, (await gSec.getByLabel("Key", { exact: true }).inputValue()).startsWith("••"));
+      await gSec.getByRole("button", { name: "Show" }).first().click();
+      ok(`${label}: and shown on request`, (await gSec.getByLabel("Key", { exact: true }).inputValue()) === adsS.google.key);
+      const feed = gSec.getByLabel("Share results with Google");
+      if (!(await feed.isChecked())) { await feed.click(); await gSec.getByLabel("Conversions address").waitFor({ timeout: 8000 }).catch(() => {}); }
+      ok(`${label}: Google can be let in to read results`, (await call(owner, "GET", "/ads/settings")).google.feedEnabled === true && (await gSec.getByLabel("Conversions address").count()) === 1);
+      if (label === "desk") await shot("ads-connect");
+      await gSec.getByRole("button", { name: "Make new keys…" }).click();
+      await gSec.getByRole("button", { name: "Make new keys", exact: true }).click();
+      await p.locator(".toast", { hasText: "New keys made" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: new Google keys are made after asking`, (await call(owner, "GET", "/ads/settings")).google.key !== adsS.google.key);
+      await p.getByRole("button", { name: "Follow-up" }).click();
+      const fu = p.getByRole("region", { name: "Follow-up for new leads" });
+      await fu.getByLabel("First email").selectOption({ label: emName });
+      await fu.getByRole("button", { name: "Save" }).click();
+      await p.locator(".toast", { hasText: "Follow-up saved" }).waitFor({ timeout: 8000 }).catch(() => {});
+      const fuOn = fu.getByLabel("Follow-up on");
+      if (!(await fuOn.isChecked())) { await fuOn.click(); await p.waitForFunction(() => document.querySelector('[aria-label="Follow-up on"]')?.checked, null, { timeout: 8000 }).catch(() => {}); }
+      const fuS = (await call(owner, "GET", "/ads/settings")).followUp;
+      ok(`${label}: new leads get the chosen first email`, fuS.enabled === true && fuS.firstEmailId === emails.find((e) => e.name === emName)?.id, JSON.stringify(fuS));
       ok(`${label}: Marketing fits`, await noHScroll());
       // Automations: the journey for clients, and a team reminder added, previewed, switched off and removed.
       await nav("Automations");
