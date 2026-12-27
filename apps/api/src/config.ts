@@ -57,7 +57,9 @@ const envSchema = z
      * Without it, the assistant says it isn't set up yet; everything else works as normal.
      */
     ANTHROPIC_API_KEY: z.string().min(10).optional(),
-    ASSISTANT_MODEL: z.string().default("claude-opus-5-5"),
+    ASSISTANT_MODEL: z.string().default("claude-sonnet-5-6"),
+    /** Used if ASSISTANT_MODEL is ever retired (the API answers "not found"), so AI keeps working until it's updated. */
+    ASSISTANT_FALLBACK_MODEL: z.string().default("claude-opus-5-6"),
     /** Assistant replies included per studio per month (studios can buy top-ups for more). */
     ASSISTANT_MONTHLY_REPLIES: z.coerce.number().int().min(0).default(300),
     /** Kill switch: turn the assistant off for every studio at once. */

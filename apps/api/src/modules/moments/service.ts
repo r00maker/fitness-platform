@@ -175,7 +175,7 @@ const SYSTEM = (who: "instructor" | "studio") => `You write a short, warm, playf
 - reviewSummary: what clients enjoyed most, in 2 or 3 sentences. If several comments point to the same thing to improve, mention it kindly as something to try, not as criticism. Use null if there are no comments.
 - selfCare: exactly 2 practical, kind tips${who === "instructor" ? " for someone who teaches movement classes (rest, voice, food, sleep, their own practice)" : " for a busy studio owner looking after their team and themselves"}. Link them to the numbers when it fits (for example, many classes means plan rest). No medical advice.`;
 
-async function withAi(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API_KEY" | "ASSISTANT_MODEL" | "ASSISTANT_MONTHLY_REPLIES">, orgId: string, who: "instructor" | "studio", story: MomentStory, facts: Record<string, unknown>, now: Date): Promise<MomentStory> {
+async function withAi(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API_KEY" | "ASSISTANT_MODEL" | "ASSISTANT_FALLBACK_MODEL" | "ASSISTANT_MONTHLY_REPLIES">, orgId: string, who: "instructor" | "studio", story: MomentStory, facts: Record<string, unknown>, now: Date): Promise<MomentStory> {
   const write = writerFor(cfg);
   if (!write) return story;
   try {
@@ -209,7 +209,7 @@ const has = async (db: DbOrTx, orgId: string, userId: string, key: string) =>
 const highest = (n: number, steps: number[]) => [...steps].reverse().find((s) => n >= s) ?? null;
 
 /** Makes any due moments. Returns false when celebrations are off for this person (so none are shown). */
-export async function ensureMoments(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API_KEY" | "ASSISTANT_MODEL" | "ASSISTANT_MONTHLY_REPLIES">, auth: AuthContext, now = new Date()): Promise<boolean> {
+export async function ensureMoments(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API_KEY" | "ASSISTANT_MODEL" | "ASSISTANT_FALLBACK_MODEL" | "ASSISTANT_MONTHLY_REPLIES">, auth: AuthContext, now = new Date()): Promise<boolean> {
   if (!["owner", "admin", "instructor"].includes(auth.role)) return false;
   const org = await getOrg(db, auth.orgId);
   const [m] = await db.select({ off: memberships.celebrationsOff }).from(memberships).where(and(eq(memberships.orgId, auth.orgId), eq(memberships.userId, auth.userId)));
@@ -266,7 +266,7 @@ export async function ensureMoments(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API
 }
 
 /** Unseen celebrations for this person: milestones first, then recaps. */
-export async function myMoments(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API_KEY" | "ASSISTANT_MODEL" | "ASSISTANT_MONTHLY_REPLIES">, auth: AuthContext, now = new Date()) {
+export async function myMoments(db: DbOrTx, cfg: Pick<Config, "ANTHROPIC_API_KEY" | "ASSISTANT_MODEL" | "ASSISTANT_FALLBACK_MODEL" | "ASSISTANT_MONTHLY_REPLIES">, auth: AuthContext, now = new Date()) {
   if (!(await ensureMoments(db, cfg, auth, now))) return { moments: [] };
   const rows = await db
     .select()

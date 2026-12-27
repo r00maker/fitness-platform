@@ -117,7 +117,10 @@ describe("recurring classes, calendar and bulk edits", () => {
     const res = await s.owner.call("POST", `/sessions/${one.body.id}/duplicate`, { dates });
     expect(res.status).toBe(409);
     expect(res.body.error.flags.map((f: { details: { date: string } }) => f.details.date)).toEqual([dayOffset(4), dayOffset(4)]);
-    expect((await s.owner.call("GET", `/calendar?view=month&date=${dayOffset(3)}`)).body.sessions).toHaveLength(2); // nothing was created
+    // Nothing was created (counted across both months: near the end of a month the dates straddle two).
+    const ids = new Set<string>();
+    for (const d of [dayOffset(2), dayOffset(4)]) for (const x of (await s.owner.call("GET", `/calendar?view=month&date=${d}`)).body.sessions as { id: string }[]) ids.add(x.id);
+    expect(ids.size).toBe(2);
     const ok = await s.owner.call("POST", `/sessions/${one.body.id}/duplicate`, { dates, acknowledge: ["instructor_double_booked", "possible_duplicate"] });
     expect(ok.status).toBe(201);
     expect(ok.body.created).toHaveLength(2);
