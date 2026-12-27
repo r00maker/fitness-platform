@@ -788,3 +788,8 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .noticerow { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; font-size: 13.5px; flex-wrap: wrap; }
 .noticerow.important { border-left-color: var(--danger); }
 .writer h2 { margin: 0; }
+
+/* The schedule keeps the current view on screen while the next one loads. */
+.canvas { transition: opacity .15s ease; }
+.canvas.stale { opacity: .55; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .canvas { transition: none; } }

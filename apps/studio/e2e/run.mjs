@@ -87,6 +87,8 @@ try {
   for (const [label, opts] of [["desk", { viewport: { width: 1360, height: 900 } }], ["phone", { ...devices["iPhone 13"] }]]) {
     const ctx = await browser.newContext(opts);
     const p = await ctx.newPage();
+    /** The schedule keeps the last view on screen (dimmed, aria-busy) while the next loads: wait for it to finish. */
+    const settled = () => p.waitForFunction(() => { const c = document.querySelector(".canvas"); return !!c && c.getAttribute("aria-busy") !== "true"; }, null, { timeout: 10000 }).catch(() => {});
     const errors = [];
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (msg) => msg.type() === "error" && !/40\d|Failed to load resource/.test(msg.text()) && errors.push(msg.text()));
@@ -127,7 +129,10 @@ try {
       }
 
       // The schedule.
-      await p.goto(`${APP}/schedule?view=week`);
+      await p.goto(`${APP}/schedule?view=week`); await settled();
+      if (label === "desk") ok(`${label}: today is marked, with the time now`, (await p.locator(".dh.today .dnum").count()) === 1 && (await p.locator(".dcol.today").count()) === 1);
+      // On computers, the week with tomorrow in it: late on a Sunday, this week has only tonight's classes left.
+      if (label === "desk") { await p.goto(`${APP}/schedule?view=week&date=${plusDays(today, 1)}`); await settled(); }
       await p.locator(label === "desk" ? ".ev" : ".crow").first().waitFor();
       if (label === "desk") {
         // Hour by hour, as in the preview: a column per day, each class placed at its time.
@@ -139,7 +144,6 @@ try {
         const tops = await p.locator(".ev").evaluateAll((els) => els.map((e) => [e.querySelector(".et")?.textContent ?? "", parseFloat(e.style.top)]));
         const at = (t) => tops.find(([x]) => x.trim() === t)?.[1];
         ok(`${label}: classes placed at their time (${at("7am")}, ${at("12:30pm")})`, at("7am") % 72 === 0 && at("12:30pm") - at("7am") === 5.5 * 72);
-        ok(`${label}: today is marked, with the time now`, (await p.locator(".dh.today .dnum").count()) === 1 && (await p.locator(".dcol.today").count()) === 1);
         ok(`${label}: full class names, never cut short`, await p.locator(".ev").evaluateAll((els) => els.every((e) => e.firstElementChild.scrollHeight <= e.firstElementChild.clientHeight + 1)));
         // The class-type key filters.
         const chips = p.locator(".legend .chip");
@@ -167,10 +171,13 @@ try {
         const [left, right, homeW] = await p.evaluate(() => { const r = document.querySelector("main").getBoundingClientRect(), side = document.querySelector(".side").getBoundingClientRect(); return [r.left - side.right, innerWidth - r.right, r.width]; });
         ok(`${label} 3440px: Home at a reading width, centred (${Math.round(homeW)}px)`, homeW <= 1680 && Math.abs(left - right) < 4);
         await p.setViewportSize(opts.viewport);
-        await p.goto(`${APP}/schedule?view=week`);
+        await p.goto(`${APP}/schedule?view=week&date=${plusDays(today, 1)}`); await settled();
         await p.locator(".ev").first().waitFor();
       } else ok(`${label}: week as a list on phones`, (await p.locator(".dayhead").count()) === 7);
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Month" }).click();
+      // Switching views keeps the schedule on screen (dimmed) while the next one loads: no blank "Loading…".
+      { const blank = await p.evaluate(() => new Promise((res) => { let seen = false; const t0 = performance.now(); const tick = () => { if (!document.querySelector(".canvas") || document.querySelector("main p.loading")) seen = true; if (performance.now() - t0 < 1500) requestAnimationFrame(tick); else res(seen); }; tick(); }));
+        ok(`${label}: switching views doesn't flash blank`, blank === false); }
       if (label === "desk") {
         // The month grid replaces the week's while it loads, so wait for it to settle.
         await p.waitForFunction(() => document.querySelectorAll(".mc").length >= 28, null, { timeout: 10000 }).catch(() => {});
@@ -221,7 +228,7 @@ try {
       const D = plusDays(today, label === "desk" ? 14 : 35);
       const dialog = p.getByRole("dialog");
       const calOn = async (d) => (await call(owner, "GET", `/calendar?view=week&date=${d}`)).sessions;
-      await p.goto(`${APP}/schedule?view=week&date=${D}`);
+      await p.goto(`${APP}/schedule?view=week&date=${D}`); await settled();
       await p.getByRole("button", { name: "+ New class" }).click();
       await dialog.getByRole("heading", { name: "New class" }).waitFor();
       ok(`${label}: New class opens the class form`, await dialog.isVisible());
@@ -1515,7 +1522,7 @@ try {
       ok(`${label}: Automations fits`, await noHScroll());
       if (label === "desk") {
         // Double-click an empty time: the form opens on that day and hour.
-        await p.goto(`${APP}/schedule?view=week&date=${D}`);
+        await p.goto(`${APP}/schedule?view=week&date=${D}`); await settled();
         const col = p.locator(".dcol").nth(3);
         await col.waitFor();
         const box = await col.boundingBox();
@@ -1547,7 +1554,7 @@ try {
       await p.evaluate(() => { history.pushState({}, "", "/clients"); dispatchEvent(new PopStateEvent("popstate")); });
       await p.waitForURL((u) => !u.pathname.startsWith("/clients"), { timeout: 5000 }).catch(() => {});
       ok(`${label}: or open the Clients page`, !/\/clients/.test(p.url()) && (await p.getByRole("heading", { name: "Clients", exact: true }).count()) === 0);
-      await p.goto(`${APP}/schedule?view=day`);
+      await p.goto(`${APP}/schedule?view=day`); await settled();
       await p.locator(".wgrid.single .ev").first().waitFor();
       ok(`${label}: instructor's schedule has no instructor filter`, (await p.getByRole("combobox", { name: "Instructor" }).count()) === 0);
       ok(`${label}: instructors can't add classes`, (await p.getByRole("button", { name: "+ New class" }).count()) === 0);

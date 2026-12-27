@@ -46,6 +46,8 @@ export function Schedule() {
   const [instructors, setInstructors] = useState<{ id: string; name: string }[]>([]);
   const [types, setTypes] = useState<{ id: string; name: string; color: string }[]>([]);
   const [cal, setCal] = useState<Calendar | null>(null);
+  /** A new view or date is loading: the current one stays on screen (dimmed) until it arrives, so nothing flashes blank. */
+  const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const phone = usePhone();
   const canEdit = studio?.role === "owner" || studio?.role === "admin";
@@ -78,11 +80,11 @@ export function Schedule() {
   useEffect(() => {
     if (!date) return;
     let live = true;
-    setCal(null);
+    setLoading(true);
     const q = new URLSearchParams({ view, date, includeCancelled: String(showCx) });
     if (loc) q.set("locationId", loc);
     if (instr) q.set("instructorId", instr);
-    api<Calendar>("GET", `/calendar?${q}`).then((c) => live && (setCal(c), setErr(null)), (e: ApiError) => live && setErr(e.message));
+    api<Calendar>("GET", `/calendar?${q}`).then((c) => { if (live) { setCal(c); setErr(null); setLoading(false); } }, (e: ApiError) => { if (live) { setErr(e.message); setLoading(false); } });
     return () => { live = false; };
   }, [view, date, loc, instr, showCx, reload]);
 
@@ -133,7 +135,7 @@ export function Schedule() {
       {err && <Notice kind="error" title="The schedule didn't load">{err}</Notice>}
       {!cal && !err && <p className="loading">Loading…</p>}
       {shown && (
-        <div className="canvas">
+        <div className={`canvas${loading ? " stale" : ""}`} aria-busy={loading}>
           {view === "month"
             ? phone ? <PhoneMonth cal={shown} date={date} today={today} staffView={staffView} onPick={(d) => set({ date: d })} onDay={(d) => set({ view: "day", date: d })} />
               : <Month cal={shown} date={date} today={today} staffView={staffView} onDay={(d) => set({ view: "day", date: d })} />
