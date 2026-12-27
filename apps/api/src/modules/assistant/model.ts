@@ -153,3 +153,27 @@ export function hqModelFor(cfg: Pick<Config, "ANTHROPIC_API_KEY" | "HQ_ASSISTANT
       )
       .finalMessage();
 }
+
+/**
+ * Why a call to Claude failed, in words the person can act on. Most of these are for whoever runs
+ * the server (the key, the account's credit, the model setting), so the message says so; the rest
+ * are worth trying again. Never includes the key itself.
+ */
+export function explainAiError(e: unknown, what: "writer" | "assistant"): { code: string; message: string; retry: boolean } {
+  const who = what === "writer" ? "The writer" : "The assistant";
+  const detail = e instanceof Anthropic.APIError ? String(e.message ?? "") : "";
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
+    return { code: "ai_key_rejected", message: `${who} isn't working: the AI service didn't accept Skedoo's key. Whoever runs your server needs to check ANTHROPIC_API_KEY.`, retry: false };
+  }
+  if (e instanceof Anthropic.BadRequestError && /credit balance/i.test(detail)) {
+    return { code: "ai_out_of_credit", message: `${who} isn't working: the AI service account has run out of credit. Whoever runs your server needs to add credit in the Claude Console (Billing).`, retry: false };
+  }
+  if (e instanceof Anthropic.NotFoundError) {
+    return { code: "ai_model_missing", message: `${who} isn't working: the AI model it's set to use isn't available. Whoever runs your server needs to check ASSISTANT_MODEL.`, retry: false };
+  }
+  if (e instanceof Anthropic.RateLimitError) return { code: "ai_busy", message: `${who} is busy right now. Please try again in a minute.`, retry: true };
+  if (e instanceof Anthropic.BadRequestError) {
+    return { code: "ai_request_rejected", message: `${who} couldn't draft that: the AI service turned the request down. Please try again, and tell Skedoo support if it keeps happening.`, retry: false };
+  }
+  return { code: "assistant_error", message: `${who} couldn't ${what === "writer" ? "draft that" : "answer"} just now. Please try again in a minute.`, retry: true };
+}

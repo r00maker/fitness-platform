@@ -24,7 +24,7 @@ import { requirePermission } from "../../plugins/auth.js";
 import { cancelBooking, createBooking } from "../bookings/service.js";
 import { joinWaitlist } from "../waitlist/service.js";
 import { knowledge } from "./knowledge.js";
-import { SCHEMA_FAILED, modelFor, type ModelMessage } from "./model.js";
+import { SCHEMA_FAILED, explainAiError, modelFor, type ModelMessage } from "./model.js";
 import { roleSummary, runTool, TOOLS } from "./tools.js";
 import { assertCanAsk, recordReply, settingsFor, usageFor } from "./usage.js";
 import { DateTime } from "luxon";
@@ -149,8 +149,9 @@ Their role can't: ${r.cannot.join("; ") || "(no limits)"}.`;
       }
     } catch (e) {
       if (e instanceof AppError) throw e;
-      req.log.error({ err: e }, "assistant failed");
-      throw new AppError(502, "assistant_error", "The assistant couldn't answer just now. Please try again in a minute.");
+      req.log.error({ err: e, status: (e as { status?: number }).status }, "assistant failed");
+      const why = explainAiError(e, "assistant");
+      throw new AppError(502, why.code, why.message);
     }
 
     const usage = await inTx(app, async (tx) => {
