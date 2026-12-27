@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { assistantSettings, assistantUsage, emailCampaigns, emailDesigns } from "../src/db/schema.js";
+import Anthropic from "@anthropic-ai/sdk";
 import { setWriterModel, type WriterRequest } from "../src/modules/assistant/model.js";
 import { app, db, person, pool, reset, studio } from "./helpers.js";
 
@@ -33,6 +34,30 @@ describe("writing agents: drafts that don't match the shape", () => {
     // If both tries fail, it says so instead of guessing.
     setWriterModel(async () => ({ json: null, stop_reason: "schema_enforcement_failed", usage }));
     expect((await s.owner.call("POST", "/agents/write/announcement", { brief: "closed monday" })).body.error.code).toBe("couldnt_write");
+  });
+});
+
+describe("writing agents: when the AI service refuses", () => {
+  it("says what's wrong: no credit, a rejected key, a missing model, or just busy", async () => {
+    const s = await studio();
+    const err = (Cls: unknown, status: number, message: string) => new (Cls as new (...a: unknown[]) => Error)(status, { type: "error", error: { type: "invalid_request_error", message } }, message, new Headers());
+    const cases: [Error, string, RegExp][] = [
+      [err(Anthropic.BadRequestError, 400, "Your credit balance is too low to access the Anthropic API."), "ai_out_of_credit", /run out of credit.*Claude Console/],
+      [err(Anthropic.AuthenticationError, 401, "invalid x-api-key"), "ai_key_rejected", /didn't accept Skedoo's key.*ANTHROPIC_API_KEY/],
+      [err(Anthropic.NotFoundError, 404, "model: claude-typo"), "ai_model_missing", /ASSISTANT_MODEL/],
+      [err(Anthropic.RateLimitError, 429, "rate limited"), "ai_busy", /try again in a minute/],
+      [new Error("socket hang up"), "assistant_error", /couldn't draft that just now/],
+    ];
+    for (const [e, code, msg] of cases) {
+      setWriterModel(async () => { throw e; });
+      const r = await s.owner.call("POST", "/agents/write/announcement", { brief: "closed monday" });
+      expect(r.status).toBe(502);
+      expect(r.body.error.code).toBe(code);
+      expect(r.body.error.message).toMatch(msg);
+      expect(JSON.stringify(r.body)).not.toMatch(/sk-ant/);
+    }
+    // Nothing was charged for the failed tries.
+    expect(await db.select().from(assistantUsage)).toHaveLength(0);
   });
 });
 
