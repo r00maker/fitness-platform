@@ -77,6 +77,22 @@ describe("Tell clients: one flow for notices, banners, pushes and emails", () =>
   });
 });
 
+describe("Tell clients: a set end time", () => {
+  it("shows a notice until the date and time chosen, which has to be after it starts", async () => {
+    const s = await setup();
+    const until = new Date(Date.now() + 3 * 86_400_000);
+    const body = { kind: "news", title: "Pool closed", message: "The pool is closed for repairs.", places: { notice: true }, duration: "custom", endsAt: until.toISOString(), acknowledge: ["send_to_many"] };
+    const r = await s.owner.call("POST", "/tell-clients", body);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const [a] = await db.select().from(announcements).where(eq(announcements.id, r.body.created.announcementId));
+    expect(a!.endsAt.getTime()).toBe(until.getTime());
+    expect((await s.owner.call("POST", "/tell-clients", { ...body, endsAt: undefined })).body.error.code).toBe("ends_needed");
+    expect((await s.owner.call("POST", "/tell-clients", { ...body, endsAt: new Date(Date.now() - 3_600_000).toISOString() })).body.error.code).toBe("ends_before_start");
+    // A push on its own doesn't show anywhere, so an end time isn't needed.
+    expect((await s.owner.call("POST", "/tell-clients", { ...body, endsAt: undefined, places: { push: true } })).status).toBe(201);
+  });
+});
+
 describe("Tell clients: news that reads like an offer", () => {
   it("asks before a promotion goes to everyone as news by push or email; notices and plain news don't ask", async () => {
     const s = await setup();

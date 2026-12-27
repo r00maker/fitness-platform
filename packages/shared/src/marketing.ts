@@ -706,6 +706,8 @@ export const tellClients = z.object({
   importance: z.enum(["info", "important"]).default("info"),
   startsAt: z.coerce.date().nullish(),
   duration: z.enum(Object.keys(ANNOUNCEMENT_DURATIONS) as [keyof typeof ANNOUNCEMENT_DURATIONS, ...(keyof typeof ANNOUNCEMENT_DURATIONS)[]]).default("24h"),
+  /** With duration "custom": when the notice (and banner) stops showing. */
+  endsAt: z.coerce.date().nullish(),
   acknowledge: z.array(z.string()).default([]),
 });
 export type TellClientsInput = z.infer<typeof tellClients>;

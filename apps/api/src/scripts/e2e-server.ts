@@ -82,6 +82,16 @@ await db.insert(S.packagePlans).values([
   await recordMessage(db, raj, { direction: "in", origin: "contact", kind: "text", body: "Thanks, see you next week", status: "received", at: new Date(Date.now() - 2 * 86_400_000) });
 }
 
+// A stand-in for the AI writer, so "Write it for me" works without an AI key.
+{
+  const { setWriterModel } = await import("../modules/assistant/model.js");
+  setWriterModel(async () => ({
+    json: { title: "Lift out of order today", message: "Our lift is being repaired today. Please use the stairs by reception. Sorry for the trouble!", text: "Our lift is being repaired today. Please use the stairs by reception. Sorry for the trouble!", importance: "important" },
+    stop_reason: "end_turn",
+    usage: { input_tokens: 400, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+  }) as never);
+}
+
 const app = await buildApp({ config, db });
 await app.listen({ port: Number(process.env.PORT ?? 3998), host: "127.0.0.1" });
 console.log(`E2E_API_READY ${org!.id}`);
