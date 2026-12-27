@@ -21,6 +21,21 @@ function writer(json: unknown) {
   return seen;
 }
 
+describe("writing agents: drafts that don't match the shape", () => {
+  it("asks once more, and gives a draft when the second try matches", async () => {
+    const s = await studio();
+    let n = 0;
+    setWriterModel(async () => (++n === 1 ? { json: null, stop_reason: "schema_enforcement_failed", usage } : { json: { title: "Closed Monday", message: "We're closed on Monday for a public holiday.", importance: "info" }, stop_reason: "end_turn", usage }));
+    const r = await s.owner.call("POST", "/agents/write/announcement", { brief: "closed monday" });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.draft).toMatchObject({ title: "Closed Monday" });
+    expect(n).toBe(2);
+    // If both tries fail, it says so instead of guessing.
+    setWriterModel(async () => ({ json: null, stop_reason: "schema_enforcement_failed", usage }));
+    expect((await s.owner.call("POST", "/agents/write/announcement", { brief: "closed monday" })).body.error.code).toBe("couldnt_write");
+  });
+});
+
 describe("writing agents", () => {
   it("drafts an announcement in the studio's voice, for staff who can post them", async () => {
     const s = await studio();

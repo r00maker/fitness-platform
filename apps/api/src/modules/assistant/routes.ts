@@ -24,7 +24,7 @@ import { requirePermission } from "../../plugins/auth.js";
 import { cancelBooking, createBooking } from "../bookings/service.js";
 import { joinWaitlist } from "../waitlist/service.js";
 import { knowledge } from "./knowledge.js";
-import { modelFor, type ModelMessage } from "./model.js";
+import { SCHEMA_FAILED, modelFor, type ModelMessage } from "./model.js";
 import { roleSummary, runTool, TOOLS } from "./tools.js";
 import { assertCanAsk, recordReply, settingsFor, usageFor } from "./usage.js";
 import { DateTime } from "luxon";
@@ -120,9 +120,13 @@ Their role can't: ${r.cannot.join("; ") || "(no limits)"}.`;
         tokens.input += res.usage.input_tokens + (res.usage.cache_creation_input_tokens ?? 0);
         tokens.cached += res.usage.cache_read_input_tokens ?? 0;
         tokens.output += res.usage.output_tokens;
-        if (res.stop_reason === "refusal") {
-          reply = "Sorry, I can't help with that one. If it's about using the app, try asking another way, or ask your studio owner.";
-          push("assistant", res.content as Content, reply);
+        // A refusal or output that never matched a tool's schema: run none of its tool calls, and keep
+        // a plain reply in the chat instead of that answer (its cut-off tool calls would break the next turn).
+        if (res.stop_reason === "refusal" || (res.stop_reason as string) === SCHEMA_FAILED) {
+          reply = res.stop_reason === "refusal"
+            ? "Sorry, I can't help with that one. If it's about using the app, try asking another way, or ask your studio owner."
+            : "Sorry, I couldn't come up with an answer. Could you ask another way?";
+          push("assistant", [{ type: "text", text: reply }], reply);
           break;
         }
         const calls = res.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === "tool_use");

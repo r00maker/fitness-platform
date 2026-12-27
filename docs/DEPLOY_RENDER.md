@@ -152,7 +152,7 @@ It removes only studios started as a trial and never moved onto a paid plan, wit
 
 - **More settings, as each part goes live:** add these to the `studio-api-settings` group as secrets:
   - payments (`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`);
-  - the assistant (`ANTHROPIC_API_KEY`);
+  - the assistant (`ANTHROPIC_API_KEY`). The model defaults to Claude Sonnet 5.6; set `ASSISTANT_MODEL` to change it. If that model is ever retired, the API uses `ASSISTANT_FALLBACK_MODEL` (default Claude Opus 5.6) and logs a warning, so the AI keeps working until `ASSISTANT_MODEL` is updated. Anthropic emails the Console organization's admins well before a model is retired;
   - `SECRETS_KEY` (64 hex characters, for passwords shared during a data move);
   - `PUBLIC_APP_URL`, once the client web app has an address.
 
