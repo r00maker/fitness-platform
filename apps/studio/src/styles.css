@@ -813,3 +813,13 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .pdetail .hn { display: block; }
 .pdetail .hn + .hn { margin-top: 4px; }
 @media (max-width: 520px) { .pdetail { grid-template-columns: minmax(0, 1fr); gap: 2px; } .pdetail dd { margin-bottom: 6px; } }
+.keptnote { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; }
+
+/* Pages that share a menu item: tabs across the top (as in the preview) */
+.hubtabs { display: flex; align-items: center; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; margin: -4px 0 14px; }
+.hubtabs::-webkit-scrollbar { display: none; }
+.hubtabs .hubname { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 0 12px 0 2px; white-space: nowrap; }
+.hubtabs a { padding: 10px 12px; font-size: 14px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.hubtabs a:hover { color: var(--fg); }
+.hubtabs a[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+@media (max-width: 640px) { .hubtabs .hubname { display: none; } }

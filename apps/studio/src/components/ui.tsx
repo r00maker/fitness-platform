@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { ROLE_LABEL, useSession } from "../lib/session";
@@ -65,24 +65,70 @@ function TrialBar() {
   );
 }
 
+type IconName = keyof typeof I;
+type Role = "owner" | "admin" | "front_desk" | "instructor";
+/**
+ * Pages that share one menu item, shown as tabs across the top (as in the preview's menu). The
+ * menu item opens the tab last used; a hub with only one tab for someone is just that page.
+ */
+const HUBS: { id: string; label: string; icon: IconName; roles: Role[]; tabs: [string, string][] }[] = [
+  { id: "comms", label: "Communication", icon: "chat", roles: ["owner", "admin", "front_desk"], tabs: [["/inbox", "Inbox"], ["/tell", "Tell clients"]] },
+  { id: "clients", label: "Clients", icon: "people", roles: ["owner", "admin"], tabs: [["/clients", "Clients"], ["/leads", "Leads"]] },
+  { id: "money", label: "Money", icon: "receipt", roles: ["owner", "admin"], tabs: [["/sales", "Sales"], ["/fees", "Fees"], ["/shop", "Shop"]] },
+  { id: "staff", label: "Staff and pay", icon: "badge", roles: ["owner", "admin"], tabs: [["/team", "Staff"], ["/payroll", "Payroll"]] },
+  { id: "setup", label: "Setup", icon: "sliders", roles: ["owner", "admin"], tabs: [["/class-types", "Class types"], ["/templates", "Templates"], ["/locations", "Locations and rooms"], ["/rules", "Studio rules"]] },
+];
+type Entry = { to: string; label: string; icon: IconName; end?: boolean; hub?: (typeof HUBS)[number] };
+const hubOf = (path: string) => HUBS.find((h) => h.tabs.some(([t]) => path === t || path.startsWith(`${t}/`)));
+
+/** Tabs across the top of a page that shares a menu item with others. */
+function HubTabs({ path, role }: { path: string; role: Role }) {
+  const hub = hubOf(path);
+  if (!hub || !hub.roles.includes(role) || hub.tabs.length < 2 || !hub.tabs.some(([t]) => t === path)) return null;
+  return (
+    <div className="hubtabs" role="tablist" aria-label={hub.label}>
+      <span className="hubname">{hub.label}</span>
+      {hub.tabs.map(([t, l]) => <Link key={t} to={t} role="tab" aria-selected={t === path}>{l}</Link>)}
+    </div>
+  );
+}
+
 /** The menu (left on computers, behind a button on phones), the trial bar, and the page. */
 export function Layout({ children }: { children: ReactNode }) {
   const { studio, studios, choose, signOut, email } = useSession();
   const [open, setOpen] = useState(false);
   const where = useLocation();
   useEffect(() => setOpen(false), [where.pathname]);
+  // Each hub remembers its last tab, so the menu item takes you back to it.
+  const lastTab = useRef<Record<string, string>>({});
+  const here = hubOf(where.pathname);
+  if (here && here.tabs.some(([t]) => t === where.pathname)) lastTab.current[here.id] = where.pathname;
   if (!studio) return null;
-  const inst = studio.role === "instructor";
-  const nav = [
-    { to: "/", label: inst ? "My day" : "Home", icon: "home" as const, end: true },
-    { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" as const },
-    ...(studio.role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
-    ...(studio.role !== "instructor" ? [{ to: "/inbox", label: "Inbox", icon: "chat" as const }, { to: "/tell", label: "Tell clients", icon: "megaphone" as const }, { to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
+  const role = studio.role as Role;
+  const inst = role === "instructor";
+  const manager = role === "owner" || role === "admin";
+  const hubEntry = (id: string): Entry[] => {
+    const h = HUBS.find((x) => x.id === id)!;
+    return h.roles.includes(role) ? [{ to: lastTab.current[h.id] ?? h.tabs[0]![0], label: h.label, icon: h.icon, hub: h }] : [];
+  };
+  // As in the preview: grouped by what you're doing, with related pages under one item.
+  const groups: [string, Entry[]][] = [
+    ["Day to day", [
+      { to: "/", label: inst ? "My day" : "Home", icon: "home", end: true },
+      { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" },
+      ...(role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
+      ...hubEntry("comms"),
+      ...(!inst ? [{ to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
+    ]],
+    ["Clients & sales", manager ? [...hubEntry("clients"), ...hubEntry("money"), { to: "/packages", label: "Packages", icon: "pack" }] : []],
+    ["Growth", manager ? [{ to: "/marketing", label: "Marketing", icon: "spark" }, { to: "/reports", label: "Reports", icon: "chart" }, { to: "/automations", label: "Automations", icon: "flow" }] : []],
+    ["Team", hubEntry("staff")],
+    ["Setup", hubEntry("setup")],
+    ["Account", inst || role === "front_desk" ? [{ to: "/my-pay", label: "My pay", icon: "wallet" }] : []],
   ];
-  // As in the preview: Clients, Leads, Sales, Packages and Fees together, for owners and admins.
-  const sales = studio.role === "owner" || studio.role === "admin"
-    ? [{ to: "/clients", label: "Clients", icon: "people" as const }, { to: "/leads", label: "Leads", icon: "spark" as const }, { to: "/sales", label: "Sales", icon: "receipt" as const }, { to: "/packages", label: "Packages", icon: "pack" as const }, { to: "/shop", label: "Shop", icon: "store" as const }, { to: "/fees", label: "Fees", icon: "coin" as const }]
-    : [];
+  const item = (n: Entry) => n.hub
+    ? <Link key={n.label} to={n.to} onClick={() => setOpen(false)} className="navitem" aria-current={here?.id === n.hub.id ? "page" : undefined}><Icon name={n.icon} />{n.label}</Link>
+    : <NavLink key={n.to} to={n.to} end={n.end} onClick={() => setOpen(false)} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>;
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
@@ -98,51 +144,17 @@ export function Layout({ children }: { children: ReactNode }) {
           <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
           <span><b>{studio.name}</b><small>{ROLE_LABEL[studio.role]}{studio.sample ? " · Sample data" : ""}</small></span>
         </Link>
-        <div className="navgrp">
-          <h3>Day to day</h3>
-          {nav.map((n) => <NavLink key={n.to} to={n.to} end={n.end} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>)}
-        </div>
-        {sales.length > 0 && (
-          <div className="navgrp">
-            <h3>Clients &amp; sales</h3>
-            {sales.map((n) => <NavLink key={n.to} to={n.to} className="navitem"><Icon name={n.icon} />{n.label}</NavLink>)}
-          </div>
-        )}
-        {sales.length > 0 && (
-          <div className="navgrp">
-            <h3>Growth</h3>
-            <NavLink to="/reports" className="navitem"><Icon name="chart" />Reports</NavLink>
-            <NavLink to="/marketing" className="navitem"><Icon name="spark" />Marketing</NavLink>
-            <NavLink to="/automations" className="navitem"><Icon name="flow" />Automations</NavLink>
-          </div>
-        )}
-        {sales.length > 0 && (
-          <div className="navgrp">
-            <h3>Team</h3>
-            <NavLink to="/team" className="navitem"><Icon name="badge" />Staff &amp; pay</NavLink>
-            <NavLink to="/payroll" className="navitem"><Icon name="wallet" />Payroll</NavLink>
-          </div>
-        )}
-        {sales.length > 0 && (
-          <div className="navgrp">
-            <h3>Setup</h3>
-            <NavLink to="/class-types" className="navitem"><Icon name="shapes" />Class types</NavLink>
-            <NavLink to="/templates" className="navitem"><Icon name="copy" />Templates</NavLink>
-            <NavLink to="/locations" className="navitem"><Icon name="pin" />Locations &amp; rooms</NavLink>
-            <NavLink to="/rules" className="navitem"><Icon name="sliders" />Studio rules</NavLink>
-          </div>
-        )}
-        {(studio.role === "instructor" || studio.role === "front_desk") && (
-          <div className="navgrp">
-            <h3>Account</h3>
-            <NavLink to="/my-pay" className="navitem"><Icon name="wallet" />My pay</NavLink>
-          </div>
-        )}
-        <div className="navgrp">
-          <h3>Help</h3>
-          <button type="button" className="navitem" style={{ background: "none", textAlign: "left" }} onClick={() => void openHelp()} aria-label="Help centre (opens in a new tab)"><Icon name="book" />Help centre</button>
-        </div>
-        <p className="muted" style={{ padding: "0 10px", fontSize: 12.5 }}>More pages from the preview are on their way.</p>
+        {groups.map(([g, items], i) => {
+          const last = i === groups.length - 1;
+          if (!items.length && !last) return null;
+          return (
+            <div className="navgrp" key={g}>
+              <h3>{g}</h3>
+              {items.map(item)}
+              {last && <button type="button" className="navitem" style={{ background: "none", textAlign: "left" }} onClick={() => void openHelp()} aria-label="Help centre (opens in a new tab)"><Icon name="book" />Help centre</button>}
+            </div>
+          );
+        })}
         <div className="sidefoot">
           {studios.length > 1 && (
             <label className="field" style={{ fontSize: 12 }}>Studio
@@ -155,6 +167,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </nav>
       <main id="main" className={`main ${where.pathname.startsWith("/schedule") ? "full" : ""}`}>
         <TrialBar />
+        <HubTabs path={where.pathname} role={role} />
         {children}
       </main>
     </div>
