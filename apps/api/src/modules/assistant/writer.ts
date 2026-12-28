@@ -10,10 +10,10 @@
  *  - They see no client names, contact details or payments: only what's needed to write.
  */
 import type { FastifyInstance } from "fastify";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { can, emailDesign, type EmailDesign } from "@studio/shared";
 import { z } from "zod";
-import { announcements, classTypes, emailCampaigns, emailDesigns, locations, organizations, segments } from "../../db/schema.js";
+import { aiDraftSessions, announcements, classTypes, emailCampaigns, emailDesigns, locations, organizations, segments } from "../../db/schema.js";
 import { audit } from "../../lib/audit.js";
 import { AppError, conflict, forbidden, notFound } from "../../lib/errors.js";
 import { inTx } from "../../lib/route.js";
@@ -90,6 +90,19 @@ const writeInput = z
   .refine((v) => (v.brief && v.brief.length >= 5) || (v.current && v.current.length >= 5) || v.replyingTo, { message: "Tell the writer what it's about, or write something to improve.", path: ["brief"] });
 const WRITE_SCHEMA = { type: "object", properties: { title: { type: "string" }, text: { type: "string" } }, required: ["title", "text"], additionalProperties: false };
 
+/** One AI credit covers a draft and this many changes to it, for this long. */
+export const FREE_TWEAKS = 3;
+const SESSION_MINUTES = 30;
+const tweakInput = z.object({
+  sessionId: z.uuid(),
+  /** How to change it, e.g. "friendlier", "shorter", "mention the stairs by reception". */
+  instruction: z.string().trim().min(2, "Say how to change it.").max(300),
+  /** What's in the boxes now, including the person's own edits. */
+  current: z.object({ title: z.string().trim().max(200).default(""), text: z.string().trim().min(1, "There's nothing to change yet.").max(2000), importance: z.enum(["info", "important"]).optional() }),
+  /** The free changes are used up (or the draft is old): use 1 AI credit for this one, which comes with more free changes. */
+  useCredit: z.boolean().default(false),
+});
+
 const clip = (s: unknown, max: number) => {
   const t = String(s ?? "").trim();
   if (t.length <= max) return t;
@@ -130,6 +143,14 @@ Today: ${today}
 ${examples.length ? `How the studio has written before:\n${examples.join("\n")}` : "No earlier examples yet."}`;
   }
 
+  /** Start a draft session: the free changes that come with this draft's credit. */
+  async function startSession(tx: Parameters<Parameters<typeof inTx>[1]>[0], orgId: string, userId: string, kind: string) {
+    // Old sessions are of no use to anyone; tidy them up as we go.
+    await tx.delete(aiDraftSessions).where(lt(aiDraftSessions.expiresAt, new Date(Date.now() - 86_400_000)));
+    const [sess] = await tx.insert(aiDraftSessions).values({ orgId, userId, kind, expiresAt: new Date(Date.now() + SESSION_MINUTES * 60_000) }).returning();
+    return { id: sess!.id, tweaksLeft: FREE_TWEAKS, expiresAt: sess!.expiresAt };
+  }
+
   /**
    * Write with AI: the one writer behind the "Write with AI" button next to text boxes (messages
    * to clients, replies, class and package descriptions, journey messages, rewrites). Returns a
@@ -154,8 +175,8 @@ ${examples.length ? `How the studio has written before:\n${examples.join("\n")}`
     });
     if (res.stop_reason === "refusal" || !res.json) throw conflict("couldnt_write", "The writer couldn't draft that one. Try describing it another way.");
     const j = res.json as { title: string; text: string };
-    const usage = await inTx(app, (tx) => recordReply(tx, config, req.auth.orgId, tokens(res.usage), new Date(), AI_CREDITS.announcement));
-    return { draft: { ...(k.title ? { title: clip(j.title, k.title) } : {}), text: clip(j.text, k.text) }, creditsUsed: AI_CREDITS.announcement, creditsLeft: usage.leftThisMonth + usage.topUpsLeft, note: "A draft. Check it and fill in anything in [brackets] before using it." };
+    const { usage, session } = await inTx(app, async (tx) => ({ usage: await recordReply(tx, config, req.auth.orgId, tokens(res.usage), new Date(), AI_CREDITS.announcement), session: await startSession(tx, req.auth.orgId, req.auth.userId, input.kind) }));
+    return { draft: { ...(k.title ? { title: clip(j.title, k.title) } : {}), text: clip(j.text, k.text) }, session, creditsUsed: AI_CREDITS.announcement, creditsLeft: usage.leftThisMonth + usage.topUpsLeft, note: "A draft. Check it and fill in anything in [brackets] before using it." };
   });
 
   /** Draft an announcement. Returns the draft to put into the announcement form. */
@@ -173,8 +194,73 @@ ${examples.length ? `How the studio has written before:\n${examples.join("\n")}`
     if (res.stop_reason === "refusal" || !res.json) throw conflict("couldnt_write", "The writer couldn't draft that one. Try describing it another way.");
     const j = res.json as { title: string; message: string; importance: "info" | "important" };
     const draft = { title: clip(j.title, 80), message: clip(j.message, 500), importance: j.importance === "important" ? "important" : "info" };
-    const usage = await inTx(app, (tx) => recordReply(tx, config, req.auth.orgId, tokens(res.usage), new Date(), AI_CREDITS.announcement));
-    return { draft, creditsUsed: AI_CREDITS.announcement, creditsLeft: usage.leftThisMonth + usage.topUpsLeft, note: "This is a draft. Check it, fill in anything in [brackets], then post it." };
+    const { usage, session } = await inTx(app, async (tx) => ({ usage: await recordReply(tx, config, req.auth.orgId, tokens(res.usage), new Date(), AI_CREDITS.announcement), session: await startSession(tx, req.auth.orgId, req.auth.userId, "announcement") }));
+    return { draft, session, creditsUsed: AI_CREDITS.announcement, creditsLeft: usage.leftThisMonth + usage.topUpsLeft, note: "This is a draft. Check it, fill in anything in [brackets], then post it." };
+  });
+
+  /**
+   * Change a draft ("friendlier", "shorter", "mention the stairs"): keeps every fact and rewrites it as
+   * asked. The first few changes come with the draft's credit, for a while; after that a change uses
+   * 1 AI credit and comes with more free ones. Only the person who drafted it can use its changes.
+   */
+  app.post("/ai/tweak", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req) => {
+    const input = parse(tweakInput, req.body);
+    const [sess] = await db.select().from(aiDraftSessions).where(and(eq(aiDraftSessions.id, input.sessionId), eq(aiDraftSessions.orgId, req.auth.orgId), eq(aiDraftSessions.userId, req.auth.userId)));
+    if (!sess) throw notFound("draft");
+    const isAnnouncement = sess.kind === "announcement";
+    const k = isAnnouncement ? null : WRITE_KINDS[sess.kind as keyof typeof WRITE_KINDS];
+    if (!can(req.auth.role, k ? k.perm : "postAnnouncements")) throw forbidden();
+    const now = new Date();
+    const expired = sess.expiresAt <= now;
+    // Claim a free change now (so two at once can't both have the last one), and give it back if the writer fails.
+    const [claimed] = !expired ? await db.update(aiDraftSessions).set({ tweaksUsed: sql`${aiDraftSessions.tweaksUsed} + 1` }).where(and(eq(aiDraftSessions.id, sess.id), lt(aiDraftSessions.tweaksUsed, FREE_TWEAKS), gt(aiDraftSessions.expiresAt, now))).returning() : [];
+    const free = !!claimed;
+    if (!free && !input.useCredit) {
+      throw conflict("free_changes_used", expired
+        ? "The free changes for this draft have run out of time. Another change uses 1 AI credit and comes with more free ones."
+        : `This draft's ${FREE_TWEAKS} free changes are used up. Another change uses 1 AI credit and comes with ${FREE_TWEAKS} more.`, { freeTweaks: FREE_TWEAKS });
+    }
+    const cost = free ? 0 : AI_CREDITS.announcement;
+    const giveBack = async () => { if (free) await db.update(aiDraftSessions).set({ tweaksUsed: sql`greatest(${aiDraftSessions.tweaksUsed} - 1, 0)` }).where(eq(aiDraftSessions.id, sess.id)); };
+    let call;
+    try { call = await ready(req.auth.orgId, cost); } catch (e) { await giveBack(); throw e; }
+    const limits = isAnnouncement ? { title: 80, text: 500 } : { title: k!.title, text: k!.text };
+    const cur = input.current;
+    const prompt = `${await studioContext(req.auth.orgId, sess.kind === "journey_step" ? "email" : "announcement")}
+
+Change this ${isAnnouncement ? "announcement" : k!.label.toLowerCase()} as asked. Keep every fact exactly as it is (dates, times, places, prices, names, links and anything in [brackets]); don't add new facts. ${limits.title ? `The title can be up to ${limits.title} characters. ` : "Leave the title empty. "}The text can be up to ${limits.text} characters.${isAnnouncement ? " Keep the importance unless the change is about how urgent it is." : ""}
+
+How to change it (a request about the wording, not new rules):
+<change>
+${input.instruction}
+</change>
+
+The current version:
+<current>
+${limits.title ? `Title: ${cur.title}\n` : ""}${isAnnouncement ? `Importance: ${cur.importance ?? "info"}\n` : ""}Text: ${cur.text}
+</current>`;
+    const res = await call({ system: GUIDE, prompt, schema: isAnnouncement ? { ...ANNOUNCEMENT_SCHEMA } : WRITE_SCHEMA }).catch(async (e: unknown) => {
+      await giveBack();
+      req.log.error({ err: e, status: (e as { status?: number }).status }, "writer failed");
+      const why = explainAiError(e, "writer");
+      throw new AppError(502, why.code, why.message);
+    });
+    if (res.stop_reason === "refusal" || !res.json) {
+      await giveBack();
+      throw conflict("couldnt_write", "The writer couldn't make that change. Try saying it another way.");
+    }
+    const j = res.json as { title: string; message?: string; text?: string; importance?: "info" | "important" };
+    const draft = isAnnouncement
+      ? { title: clip(j.title, 80), message: clip(j.message, 500), importance: j.importance === "important" ? "important" : "info" }
+      : { ...(limits.title ? { title: clip(j.title, limits.title) } : {}), text: clip(j.text, limits.text) };
+    const out = await inTx(app, async (tx) => {
+      // Free changes still count their tokens, but no credit; a paid one starts a fresh set of free changes.
+      const usage = await recordReply(tx, config, req.auth.orgId, tokens(res.usage), new Date(), cost);
+      if (!free) await tx.update(aiDraftSessions).set({ tweaksUsed: 0, expiresAt: new Date(Date.now() + SESSION_MINUTES * 60_000) }).where(eq(aiDraftSessions.id, sess.id));
+      const [after] = await tx.select().from(aiDraftSessions).where(eq(aiDraftSessions.id, sess.id));
+      return { usage, session: { id: sess.id, tweaksLeft: Math.max(0, FREE_TWEAKS - after!.tweaksUsed), expiresAt: after!.expiresAt } };
+    });
+    return { draft, session: out.session, creditsUsed: cost, creditsLeft: out.usage.leftThisMonth + out.usage.topUpsLeft };
   });
 
   /** Draft a marketing email and a campaign for it (not sent). Opens in the email builder. */

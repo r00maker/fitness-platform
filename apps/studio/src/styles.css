@@ -793,3 +793,7 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .canvas { transition: opacity .15s ease; }
 .canvas.stale { opacity: .55; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .canvas { transition: none; } }
+
+/* Write it for me: changes and versions */
+.tweaks { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.suggestion { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; white-space: pre-wrap; }

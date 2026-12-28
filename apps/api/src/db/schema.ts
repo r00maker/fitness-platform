@@ -1861,6 +1861,21 @@ export const assistantActions = pgTable("assistant_actions", {
   createdAt: createdAt(),
 });
 
+/**
+ * A draft from "Write it for me": one AI credit covers the draft and a few changes to it ("friendlier",
+ * "shorter") for a short while. Only the person who drafted it can use its free changes.
+ */
+export const aiDraftSessions = pgTable("ai_draft_sessions", {
+  id: pk(),
+  orgId: uuid("org_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** "announcement", or one of the "Write with AI" kinds (message, reply…). */
+  kind: text("kind").notNull(),
+  tweaksUsed: integer("tweaks_used").notNull().default(0),
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: createdAt(),
+});
+
 /** Assistant replies and model usage per studio per month (the plan allowance is counted in replies). */
 export const assistantUsage = pgTable(
   "assistant_usage",

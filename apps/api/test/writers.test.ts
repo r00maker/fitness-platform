@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { assistantSettings, assistantUsage, emailCampaigns, emailDesigns } from "../src/db/schema.js";
+import { aiDraftSessions, assistantSettings, assistantUsage, emailCampaigns, emailDesigns } from "../src/db/schema.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { setWriterModel, type WriterRequest } from "../src/modules/assistant/model.js";
 import { app, db, person, pool, reset, studio } from "./helpers.js";
@@ -34,6 +34,72 @@ describe("writing agents: drafts that don't match the shape", () => {
     // If both tries fail, it says so instead of guessing.
     setWriterModel(async () => ({ json: null, stop_reason: "schema_enforcement_failed", usage }));
     expect((await s.owner.call("POST", "/agents/write/announcement", { brief: "closed monday" })).body.error.code).toBe("couldnt_write");
+  });
+});
+
+describe("draft sessions: one credit covers a draft and a few changes", () => {
+  const announcement = { title: "Lift out of order today", message: "Our lift is being repaired. Please take the stairs to Studio 1.", importance: "important" };
+  it("gives 3 free changes, then a change uses 1 credit and brings 3 more", async () => {
+    const s = await studio();
+    const seen = writer(announcement);
+    const d = await s.owner.call("POST", "/agents/write/announcement", { brief: "lift broken, use stairs" });
+    expect(d.status, JSON.stringify(d.body)).toBe(200);
+    expect(d.body.session).toMatchObject({ tweaksLeft: 3 });
+    const tweak = (instruction: string, extra: object = {}) => s.owner.call("POST", "/ai/tweak", { sessionId: d.body.session.id, instruction, current: { title: "Lift out of order", text: "Please take the stairs to Studio 1 (my edit).", importance: "important" }, ...extra });
+    for (const [i, left] of [[1, 2], [2, 1], [3, 0]] as const) {
+      const t = await tweak(i === 1 ? "friendlier" : i === 2 ? "shorter" : "more formal");
+      expect(t.status, JSON.stringify(t.body)).toBe(200);
+      expect(t.body).toMatchObject({ creditsUsed: 0, session: { tweaksLeft: left } });
+    }
+    // The writer is told to keep the facts and gets the person's own edits, kept apart from its rules.
+    const last = seen.at(-1)!;
+    expect(last.prompt).toMatch(/Keep every fact exactly as it is/);
+    expect(last.prompt).toMatch(/<change>\nmore formal\n<\/change>/);
+    expect(last.prompt).toMatch(/Text: Please take the stairs to Studio 1 \(my edit\)\./);
+    // Free changes count their tokens but not credits.
+    let [u] = await db.select().from(assistantUsage);
+    expect(u!.replies).toBe(1);
+    expect(u!.inputTokens).toBe(4 * 900);
+    // The 4th change needs a credit, and asks first.
+    const no = await tweak("even shorter");
+    expect(no.status).toBe(409);
+    expect(no.body.error.code).toBe("free_changes_used");
+    expect(no.body.error.message).toMatch(/3 free changes are used up\. Another change uses 1 AI credit/);
+    const paid = await tweak("even shorter", { useCredit: true });
+    expect(paid.body).toMatchObject({ creditsUsed: 1, session: { tweaksLeft: 3 } });
+    [u] = await db.select().from(assistantUsage);
+    expect(u!.replies).toBe(2);
+  });
+
+  it("only the person who drafted it can use its changes; an old draft's changes run out", async () => {
+    const s = await studio();
+    writer(announcement);
+    const d = await s.owner.call("POST", "/agents/write/announcement", { brief: "lift broken, use stairs" });
+    const body = { sessionId: d.body.session.id, instruction: "friendlier", current: { title: "Lift", text: "Use the stairs." } };
+    const fd = await person(s.orgId, "front_desk", "Faye");
+    expect((await fd.call("POST", "/ai/tweak", body)).status).toBe(404);
+    const other = await studio();
+    expect((await other.owner.call("POST", "/ai/tweak", body)).status).toBe(404);
+    await db.update(aiDraftSessions).set({ expiresAt: new Date(Date.now() - 60_000) });
+    const old = await s.owner.call("POST", "/ai/tweak", body);
+    expect(old.body.error).toMatchObject({ code: "free_changes_used", message: expect.stringMatching(/run out of time/) });
+    expect((await s.owner.call("POST", "/ai/tweak", { ...body, useCredit: true })).body).toMatchObject({ creditsUsed: 1, session: { tweaksLeft: 3 } });
+  });
+
+  it("gives a free change back if the writer fails, and works for offers too", async () => {
+    const s = await studio();
+    writer(announcement);
+    const d = await s.owner.call("POST", "/agents/write/announcement", { brief: "lift broken, use stairs" });
+    setWriterModel(async () => { throw new Error("socket hang up"); });
+    expect((await s.owner.call("POST", "/ai/tweak", { sessionId: d.body.session.id, instruction: "friendlier", current: { title: "Lift", text: "Use the stairs." } })).status).toBe(502);
+    expect((await db.select().from(aiDraftSessions))[0]!.tweaksUsed).toBe(0);
+    // An offer drafted with "Write with AI": the change comes back as a title and text.
+    writer({ title: "Bring a friend free", text: "This Saturday your friend's first class is on us." });
+    const o = await s.owner.call("POST", "/ai/write", { kind: "message", brief: "bring a friend free on saturday" });
+    expect(o.body.session).toMatchObject({ tweaksLeft: 3 });
+    writer({ title: "Bring a friend, on us", text: "Saturday: your friend's first class is free!" });
+    const t = await s.owner.call("POST", "/ai/tweak", { sessionId: o.body.session.id, instruction: "more excited", current: { title: "Bring a friend free", text: "This Saturday your friend's first class is on us." } });
+    expect(t.body).toMatchObject({ draft: { title: "Bring a friend, on us", text: "Saturday: your friend's first class is free!" }, creditsUsed: 0, session: { tweaksLeft: 2 } });
   });
 });
 

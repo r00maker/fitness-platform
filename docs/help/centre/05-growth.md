@@ -23,6 +23,12 @@ You see how it looks before sending, and you're asked once, with how many people
 
 **Write it for me** (with AI workflows, on Signature) drafts the title and message from a sentence or two, such as "lift broken at Keppel Bay today, use the stairs". It fills in the form for you to check; nothing is sent until you press Send. Each draft uses 1 AI credit, and it tells you how many are left.
 
+You can edit the title and message yourself at any time. To have the writer change it, use **Change it**: tap **Friendlier**, **More formal**, **Shorter** or **More urgent**, or say how in your own words ("mention the stairs by reception"). It rewrites what's in the boxes now, your own edits included, and keeps every date, time and place.
+
+- **Changes are free at first:** each draft comes with 3 free changes for 30 minutes. After that, a change uses 1 AI credit and brings 3 more free ones. It asks before using a credit.
+- **Nothing is overwritten:** once you've written something, a new draft or change appears as a suggestion. Choose **Use this** or **Keep mine**.
+- **Go back for free:** every version, including your own text, stays under **Versions** while you're on the page. Tap one to bring it back.
+
 **What clients have been told** lists everything sent lately: notices, banners and emails. A notice that's still showing (or scheduled) can be **edited** (to fix a typo or change when it ends) or **taken down** early, which also cancels a push that hasn't gone yet. A push that's already been sent stays as it was.
 
 **All notices**, at the bottom, lists every notice from the last month under **Showing now**, **Scheduled** and **Ended recently**, with who it's for, when it shows and how many got a push. Notices showing or scheduled can be edited or taken down there too; ended ones say when they were taken down.
