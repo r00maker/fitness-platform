@@ -142,6 +142,8 @@ From an hour before class, the class's button says **Check in**. It opens check-
 - **No waiver?** You're asked first, and can mark a paper copy as done.
 - **Once class has started,** each row also has **No-show**, and there's **Mark everyone not here as no-show**.
 
+**More about someone:** tap their name on the class page. It shows their waiver, any health notes, how they paid, how many classes they've come to (and how many with this instructor), their phone, email and tags. Owners and admins can mark a waiver done or undo one there, and choose **Open their account** to go straight to their client page. Instructors see the same details for their own classes, without the link to the account.
+
 **When attendance locks:** attendance opens an hour before class and locks at midnight at the end of that day, in the location's time zone. After that, instructors and Front of House can't change it. Owners and admins still can, after a warning, because it adds or removes a no-show fee.
 
 ---

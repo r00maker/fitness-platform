@@ -223,6 +223,21 @@ try {
       await shot("class");
       // Undo both for the next run.
       for (const n of ["Ben Tan", "Mia Tan"]) { await p.locator(".person", { hasText: n }).getByRole("button", { name: "✓ In" }).click(); await p.locator(".person", { hasText: n }).getByRole("button", { name: "Check in" }).waitFor(); }
+      // Tap a name for their details (as in the preview), and owners can open their account from there.
+      await ben.getByRole("button", { name: /^Ben Tan/ }).click();
+      const benD = p.getByRole("definition").first().locator("xpath=ancestor::dl");
+      await benD.waitFor({ timeout: 5000 }).catch(() => {});
+      const benText = await benD.innerText().catch(() => "");
+      ok(`${label}: tap a name to see how they paid, how often they come and how to reach them`, /Paid with/.test(benText) && /Attended/.test(benText) && /Phone/.test(benText) && /Email/.test(benText) && /Tags/.test(benText), benText);
+      ok(`${label}: the name says it's open`, (await ben.getByRole("button", { name: /^Ben Tan/ }).getAttribute("aria-expanded")) === "true");
+      ok(`${label}: the details fit`, await noHScroll());
+      if (label === "phone") await shot("class-person");
+      await benD.getByRole("link", { name: "Open their account →" }).click();
+      await p.waitForURL(/\/clients\/[0-9a-f-]+$/, { timeout: 5000 }).catch(() => {});
+      await p.getByRole("heading", { name: "Ben Tan", level: 1 }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: owners go straight to their account`, (await p.getByRole("heading", { name: "Ben Tan", level: 1 }).count()) === 1);
+      await p.goBack();
+      await p.getByRole("heading", { name: "Who's coming" }).waitFor();
 
       // Adding and changing classes (owners and admins). Desktop works two weeks ahead, phones five, so the runs don't meet.
       const D = plusDays(today, label === "desk" ? 14 : 35);
@@ -1572,6 +1587,9 @@ try {
       ok(`${label}: or change or cancel them`, (await p.getByRole("button", { name: "Edit" }).count()) === 0 && (await p.getByRole("button", { name: "Cancel class" }).count()) === 0);
       await p.goto(`${APP}/classes/${sessionId}`);
       await p.getByRole("heading", { name: "Who's coming" }).waitFor();
+      await p.locator(".person", { hasText: "Ben Tan" }).getByRole("button", { name: /^Ben Tan/ }).click();
+      const anaSees = await p.locator(".pdetail").first().innerText().catch(() => "");
+      ok(`${label}: instructors see a client's details on their own class, but not a link to their account`, /Attended/.test(anaSees) && /Phone/.test(anaSees) && (await p.getByRole("link", { name: "Open their account →" }).count()) === 0, anaSees);
       ok(`${label}: instructors can't book, move or cancel for clients`, (await p.getByRole("button", { name: "+ Add client" }).count()) === 0 && (await p.getByRole("button", { name: "Cancel booking" }).count()) === 0 && (await p.getByRole("button", { name: "Move" }).count()) === 0);
       // Cover: Ana asks for cover, Kai offers, the owner approves.
       const inApp = (to) => p.evaluate((u) => { history.pushState({}, "", u); dispatchEvent(new PopStateEvent("popstate")); }, to);
