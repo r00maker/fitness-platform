@@ -4,6 +4,7 @@ import { api, type ApiError } from "../lib/api";
 import { addDays, clock, minutesBetween, plural, shortDay } from "../lib/format";
 import { useSession } from "../lib/session";
 import { Avatar, Notice, useToast } from "../components/ui";
+import { Modal } from "../components/Modal";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
 import { ArrangeCover, AskForCover, AssignCover, EndCover } from "../components/Cover";
@@ -12,7 +13,13 @@ import { AddClient, CancelBooking, MoveBooking, RefundBooking, canRefund, loadRu
 type Attendance = "unmarked" | "present" | "no_show";
 interface RosterRow extends Booked {
   status: string; attendance: Attendance;
-  upFront?: { kind: string; text: string; color?: string }[]; waiver?: { status: string } | null;
+  upFront?: { kind: string; text: string; color?: string }[];
+  waiver?: { status: "complete" | "missing" | "not_required"; method?: string; recordedAt?: string; canMarkDone?: boolean; canUndo?: boolean } | null;
+  /** Staff who can see the whole list (and instructors on their own classes) get these. */
+  email?: string | null; phone?: string | null; spotLabel?: string | null;
+  healthNotes?: { id: string; label: string; description: string; since: string }[];
+  attendedCount?: number; classesWithInstructor?: number; favouriteInstructor?: boolean;
+  tags?: { id: string; name: string; color: string }[]; moreTags?: number;
 }
 interface ClassDetail extends ExistingClass {
   className: string; status: string; localDate: string; localTime: string; displayDate: string; startsAt: string; endsAt: string;
@@ -37,6 +44,11 @@ export function ClassPage() {
   const [c, setC] = useState<ClassDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  /** Whose details are open (tap a name, as in the preview). */
+  const [openRows, setOpenRows] = useState<Set<string>>(new Set());
+  const toggle = (rid: string) => setOpenRows((o) => { const n = new Set(o); if (n.has(rid)) n.delete(rid); else n.add(rid); return n; });
+  const [undoFor, setUndoFor] = useState<RosterRow | null>(null);
+  const waiverAct = useConfirm();
   const [toast, say] = useToast();
   const confirm = useConfirm();
   const dup = useConfirm();
@@ -145,6 +157,7 @@ export function ClassPage() {
             </span>
           )}
           {confirm.node}
+          {waiverAct.node}
           {roster.length > 6 && <input type="search" aria-label="Find a name" placeholder="Find a name" value={q} onChange={(e) => setQ(e.target.value)} />}
           {roster.length ? (
             <ul className="plain people">
@@ -153,11 +166,15 @@ export function ClassPage() {
                   <div className="who">
                     <Avatar name={name(r)} />
                     <div style={{ minWidth: 0 }}>
-                      <b>{name(r)}</b>
+                      <button type="button" className="pname" aria-expanded={openRows.has(r.id)} aria-controls={`pd-${r.id}`} onClick={() => toggle(r.id)}>
+                        <b>{name(r)}</b>{r.favouriteInstructor && <span className="fav" title="This class's instructor is their favourite" aria-label="Favourite instructor">★</span>}<span className="chev" aria-hidden="true">›</span>
+                      </button>
+                      {(r.spotLabel || r.attendedCount) ? <span className="psub">{[r.spotLabel, r.attendedCount ? plural(r.attendedCount, "class", "classes") : ""].filter(Boolean).join(" · ")}</span> : null}
                       {(r.upFront?.length || r.source === "classpass") ? (
                         <span className="flags">
                           {r.upFront?.map((f, i) => <span key={i} className={`tag ${f.kind === "waiver_missing" ? "bad" : f.kind === "health" ? "warn" : f.kind === "first_class" ? "ok" : ""}`}>{f.text}</span>)}
                           {r.source === "classpass" && <span className="tag">ClassPass</span>}
+                          {!!r.moreTags && <span className="tag" title="More tags: tap the name to see them">+{r.moreTags}</span>}
                         </span>
                       ) : null}
                       {canBook && (
@@ -175,6 +192,12 @@ export function ClassPage() {
                       <button type="button" className="in" aria-pressed={r.attendance === "present"} disabled={!open || confirm.busy} onClick={() => mark(r, "present")}>{r.attendance === "present" ? "✓ In" : "Check in"}</button>
                       {started && <button type="button" className="ns" aria-pressed={r.attendance === "no_show"} disabled={!open || confirm.busy} onClick={() => mark(r, "no_show")}>No-show</button>}
                     </span>
+                  )}
+                  {openRows.has(r.id) && (
+                    <PersonDetails r={r} instructor={c.instructor?.name ?? null} youTeach={!!userId && c.instructor?.id === userId} canOpenAccount={canEdit}
+                      busy={waiverAct.busy}
+                      onMarkWaiver={() => void waiverAct.run((ack) => api("POST", `/clients/${r.clientId}/waiver/mark-done`, { acknowledge: ack }), () => { say(`${r.firstName || "Their"} waiver is marked done.`); void load(); })}
+                      onUndoWaiver={() => setUndoFor(r)} />
                   )}
                 </li>
               ))}
@@ -202,11 +225,77 @@ export function ClassPage() {
         </section>
       )}
       {c.cancellations && studio?.role !== "instructor" && <p className="muted">{c.cancellations.summary.text}</p>}
+      {undoFor && <UndoWaiver r={undoFor} onClose={() => setUndoFor(null)} onDone={(m) => { setUndoFor(null); say(m); void load(); }} />}
       {act?.kind === "add" && <AddClient c={c} rules={rules} onClose={() => setAct(null)} onDone={doneAct} />}
       {act?.kind === "cancel" && <CancelBooking c={c} r={act.r} rules={rules} onClose={() => setAct(null)} onDone={doneAct} />}
       {act?.kind === "move" && <MoveBooking c={c} r={act.r} onClose={() => setAct(null)} onDone={doneAct} />}
       {act?.kind === "refund" && <RefundBooking c={c} r={act.r} onClose={() => setAct(null)} onDone={doneAct} />}
       {toast}
     </>
+  );
+}
+
+const paidText = (r: RosterRow) =>
+  r.payment === "package" ? `${r.packageName ?? "A package"}${r.packageKind === "unlimited" ? " (unlimited)" : r.packageKind === "credits" ? " (1 class used)" : ""}`
+    : r.payment === "complimentary" ? "Complimentary" : r.payment === "classpass" || r.bookedVia === "classpass" ? "ClassPass" : r.payment === "pay_later" ? "Pay at the studio" : "Not recorded";
+const sinceText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/**
+ * A booked person's details, opened by tapping their name (as in the preview): waiver, health notes,
+ * how they paid, how often they've come, contact details and tags. Owners and admins can open their
+ * account from here.
+ */
+function PersonDetails({ r, instructor, youTeach, canOpenAccount, busy, onMarkWaiver, onUndoWaiver }: {
+  r: RosterRow; instructor: string | null; youTeach: boolean; canOpenAccount: boolean; busy: boolean; onMarkWaiver(): void; onUndoWaiver(): void;
+}) {
+  const who = youTeach ? "you" : instructor?.split(" ")[0] ?? "";
+  const w = r.waiver;
+  return (
+    <dl className="pdetail" id={`pd-${r.id}`} aria-label={`About ${name(r)}`}>
+      {w && w.status !== "not_required" && <>
+        <dt>Waiver</dt>
+        <dd>
+          {w.status === "complete" ? `Done${w.recordedAt ? ` ${sinceText(w.recordedAt)}` : ""}${w.method === "confirmed_by_staff" ? " (marked by staff)" : ""}` : r.source === "classpass" ? "Not done yet. Booked through ClassPass, so check it at the studio." : "Not done yet. Check it with them before class."}
+          {w.canMarkDone && <> <button type="button" className="linkbtn" disabled={busy} onClick={onMarkWaiver}>Mark waiver done</button></>}
+          {w.canUndo && <> <button type="button" className="linkbtn" onClick={onUndoWaiver}>Undo</button></>}
+        </dd>
+      </>}
+      {!!r.healthNotes?.length && <>
+        <dt>Health</dt>
+        <dd>{r.healthNotes.map((h) => <span key={h.id} className="hn"><b>{h.label}</b> {h.description} <span className="muted">· since {sinceText(h.since)}</span></span>)}</dd>
+      </>}
+      {r.payment !== undefined && <><dt>Paid with</dt><dd>{paidText(r)}</dd></>}
+      {r.attendedCount !== undefined && <>
+        <dt>Attended</dt>
+        <dd>
+          {r.attendedCount ? `${plural(r.attendedCount, "class", "classes")}${r.classesWithInstructor && who ? ` · ${r.classesWithInstructor} with ${who}` : ""}` : "First class today"}
+          {r.favouriteInstructor && who && <><br /><span className="fav">★</span> {youTeach ? "You're their favourite instructor" : `${who} is their favourite instructor`}</>}
+        </dd>
+      </>}
+      {r.spotLabel && <><dt>Spot</dt><dd>{r.spotLabel}</dd></>}
+      {r.phone !== undefined && <><dt>Phone</dt><dd>{r.phone ? <a href={`tel:${r.phone}`}>{r.phone}</a> : <span className="muted">Not given</span>}</dd></>}
+      {r.email !== undefined && <><dt>Email</dt><dd className="wrap">{r.email ? <a href={`mailto:${r.email}`}>{r.email}</a> : <span className="muted">Not given</span>}</dd></>}
+      {r.tags && <><dt>Tags</dt><dd>{r.tags.length ? <span className="flags">{r.tags.map((t) => <span key={t.id} className="ctag" style={{ ["--c" as string]: t.color }}>{t.name}</span>)}</span> : <span className="muted">None</span>}</dd></>}
+      {canOpenAccount && <><dt></dt><dd><Link to={`/clients/${r.clientId}`} className="btn sm">Open their account →</Link></dd></>}
+    </dl>
+  );
+}
+
+/** Undo a waiver marked done by mistake (owners and admins), with a reason. */
+function UndoWaiver({ r, onClose, onDone }: { r: RosterRow; onClose(): void; onDone(msg: string): void }) {
+  const [reason, setReason] = useState("");
+  const confirm = useConfirm();
+  const save = () => void confirm.run(() => api("POST", `/clients/${r.clientId}/waiver/undo`, { reason: reason.trim() }), () => onDone(`Waiver undone. ${r.firstName || "They"} will be asked to do it again before their next class.`));
+  return (
+    <Modal title="Undo waiver" onClose={onClose} onSubmit={save} footer={<>
+      <button type="button" className="btn ghost" onClick={onClose}>Keep it</button>
+      <button type="submit" className="btn danger" disabled={confirm.busy || reason.trim().length < 3}>Undo waiver</button>
+    </>}>
+      <p style={{ margin: 0 }}>Only do this if it was marked done by mistake. {r.firstName || "They"} will need to do the waiver again before their next class.</p>
+      <label className="fld">Reason
+        <input type="text" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Marked for the wrong person" />
+      </label>
+      {confirm.node}
+    </Modal>
   );
 }

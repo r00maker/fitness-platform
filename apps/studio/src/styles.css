@@ -797,3 +797,19 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 /* Write it for me: changes and versions */
 .tweaks { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
 .suggestion { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); font-size: 13.5px; white-space: pre-wrap; }
+
+/* Class page: tap a name for their details (as in the preview) */
+.pname { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; min-height: 28px; text-align: left; color: inherit; font: inherit; cursor: pointer; }
+.pname b { display: inline; }
+.pname:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.pname .chev { color: var(--muted); font-size: 16px; transition: transform .15s; }
+.pname[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.fav { color: #c98a00; font-size: 13px; }
+.psub { display: block; font-size: 12px; color: var(--muted); }
+.pdetail { grid-column: 1 / -1; display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 12px; margin: 2px 0 4px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line-soft); font-size: 13.5px; }
+.pdetail dt { color: var(--muted); font-size: 12.5px; padding-top: 1px; }
+.pdetail dd { margin: 0; min-width: 0; }
+.pdetail dd.wrap { overflow-wrap: anywhere; }
+.pdetail .hn { display: block; }
+.pdetail .hn + .hn { margin-top: 4px; }
+@media (max-width: 520px) { .pdetail { grid-template-columns: minmax(0, 1fr); gap: 2px; } .pdetail dd { margin-bottom: 6px; } }
