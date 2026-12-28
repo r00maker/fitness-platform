@@ -27,8 +27,28 @@ const DURATIONS: [string, string][] = [["2h", "2 hours"], ["end_of_day", "Until 
 const PLACEMENTS: Record<Placement, string> = { home: "Home", schedule: "Book a class", packages: "Packages" };
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
+/** A draft is kept in this browser for this long after it was last worked on, so a misclick doesn't lose it (or its credit). */
+const KEEP_MINUTES = 10;
+interface WriterSnap { brief: string; versions: Version[]; session: DraftSession | null; suggestion: Version | null }
+interface Kept { savedAt: number; kind: Kind; title: string; message: string; important: boolean; writer: WriterSnap | null }
+const keepKey = (studioId: string, userId: string) => `skedoo.tell-draft.${studioId}.${userId}`;
+function readKept(key: string): Kept | null {
+  try {
+    const k = JSON.parse(localStorage.getItem(key) ?? "null") as Kept | null;
+    if (!k || Date.now() - k.savedAt > KEEP_MINUTES * 60_000) { localStorage.removeItem(key); return null; }
+    return k;
+  } catch { return null; }
+}
+const agoText = (ms: number) => { const m = Math.round(ms / 60_000); return m < 1 ? "just now" : `${m} ${m === 1 ? "minute" : "minutes"} ago`; };
+
 export function Tell() {
-  const { studio } = useSession();
+  const { studio, userId } = useSession();
+  const key = keepKey(studio?.id ?? "", userId ?? "");
+  // A draft from the last few minutes comes back (read once, before the form's first render).
+  const [kept] = useState(() => readKept(key));
+  const [restored, setRestored] = useState(kept ? Date.now() - kept.savedAt : null);
+  const [writerSnap, setWriterSnap] = useState<WriterSnap | null>(kept?.writer ?? null);
+  const [writerKey, setWriterKey] = useState(0);
   const manager = studio?.role === "owner" || studio?.role === "admin";
   const [marketing, setMarketing] = useState(false);
   const [locations, setLocations] = useState<Place[]>([]);
@@ -39,9 +59,9 @@ export function Tell() {
   const [toast, say] = useToast();
 
   // The form
-  const [kind, setKind] = useState<Kind>("news");
-  const [title, setTitle] = useState("");
-  const [message, setMessage] = useState("");
+  const [kind, setKind] = useState<Kind>(kept?.kind ?? "news");
+  const [title, setTitle] = useState(kept?.title ?? "");
+  const [message, setMessage] = useState(kept?.message ?? "");
   const [who, setWho] = useState<Who>("everyone");
   const [locationId, setLocationId] = useState("");
   const [within, setWithin] = useState(7);
@@ -50,7 +70,7 @@ export function Tell() {
   const [push, setPush] = useState(false);
   const [email, setEmail] = useState(false);
   const [banner, setBanner] = useState(false);
-  const [important, setImportant] = useState(false);
+  const [important, setImportant] = useState(kept?.important ?? false);
   const [duration, setDuration] = useState("24h");
   const [until, setUntil] = useState("");
   const [writerOn, setWriterOn] = useState(false);
@@ -81,6 +101,17 @@ export function Tell() {
     }
   }, [loadTold, manager]);
   useEffect(() => { if (!locationId && locations[0]) setLocationId(locations[0].id); }, [locations, locationId]);
+  // Keep the draft while it's being worked on; clear it once there's nothing to keep.
+  const firstSave = useRef(true);
+  useEffect(() => {
+    if (firstSave.current) { firstSave.current = false; return; } // restoring isn't "working on it"
+    const something = title.trim() || message.trim() || writerSnap?.brief.trim() || writerSnap?.versions.length;
+    try {
+      if (something) localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), kind, title, message, important, writer: writerSnap } satisfies Kept));
+      else localStorage.removeItem(key);
+    } catch { /* storage full or off: nothing to keep */ }
+  }, [key, kind, title, message, important, writerSnap]);
+  const forget = () => { try { localStorage.removeItem(key); } catch { /* */ } setWriterSnap(null); setWriterKey((k) => k + 1); setRestored(null); };
 
   const canMarket = manager && marketing;
   const offer = kind === "offer";
@@ -108,7 +139,7 @@ export function Tell() {
         importance: on.notice && important ? "important" : "info",
         duration: on.notice || on.banner ? duration : "24h", endsAt: (on.notice || on.banner) && duration === "custom" && until ? new Date(until).toISOString() : null, startsAt: later && at ? new Date(at).toISOString() : null, acknowledge: ack,
       });
-    }, () => { say(out.message ?? "Sent."); reset(); loadTold(); });
+    }, () => { say(out.message ?? "Sent."); reset(); forget(); loadTold(); });
   };
   const pick = async (f: File | undefined) => {
     if (!f) return;
@@ -133,7 +164,13 @@ export function Tell() {
       {err && <Notice kind="error" title="This didn't load">{err}</Notice>}
       <div className="tcgrid">
         <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-        {writerOn && <Writer offer={offer} current={{ title, message, important }} onApply={(d) => { setTitle(d.title); setMessage(d.message); if (d.important !== undefined) setImportant(d.important); }} />}
+        {restored !== null && (
+          <div className="keptnote" role="status">
+            <span>Your draft from {agoText(restored)} is back. Drafts are kept on this device for {KEEP_MINUTES} minutes after you last change them.</span>
+            <button type="button" className="linkbtn" onClick={() => { reset(); forget(); }}>Start again</button>
+          </div>
+        )}
+        {writerOn && <Writer key={writerKey} offer={offer} initial={writerSnap} onSnap={setWriterSnap} current={{ title, message, important }} onApply={(d) => { setTitle(d.title); setMessage(d.message); if (d.important !== undefined) setImportant(d.important); }} />}
         <section className="card tccompose" aria-label="Write it">
           <div className="seg" role="group" aria-label="What is it?" style={{ alignSelf: "flex-start" }}>
             <button type="button" aria-pressed={!offer} onClick={() => { setKind("news"); setNotice(true); }}>Studio news</button>
@@ -258,14 +295,18 @@ const clockAt = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hou
  * New drafts and changes appear as suggestions (unless the boxes are empty), so nothing is
  * overwritten; every version, including your own text, can be brought back for free.
  */
-function Writer({ offer, current, onApply }: { offer: boolean; current: { title: string; message: string; important: boolean }; onApply(d: { title: string; message: string; important?: boolean }): void }) {
-  const [brief, setBrief] = useState("");
+function Writer({ offer, current, onApply, initial, onSnap }: { offer: boolean; current: { title: string; message: string; important: boolean }; onApply(d: { title: string; message: string; important?: boolean }): void; initial: WriterSnap | null; onSnap(s: WriterSnap): void }) {
+  const [brief, setBrief] = useState(initial?.brief ?? "");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [session, setSession] = useState<DraftSession | null>(null);
-  const [versions, setVersions] = useState<Version[]>([]);
-  const [suggestion, setSuggestion] = useState<Version | null>(null);
+  const [session, setSession] = useState<DraftSession | null>(initial?.session ?? null);
+  const [versions, setVersions] = useState<Version[]>(initial?.versions ?? []);
+  const [suggestion, setSuggestion] = useState<Version | null>(initial?.suggestion ?? null);
+  // Tell the page what to keep (it saves it for a few minutes, in case of a misclick).
+  const snapRef = useRef(onSnap); snapRef.current = onSnap;
+  const firstSnap = useRef(true);
+  useEffect(() => { if (firstSnap.current) { firstSnap.current = false; return; } snapRef.current({ brief, versions, session, suggestion }); }, [brief, versions, session, suggestion]);
   const [how, setHow] = useState("");
   const [needCredit, setNeedCredit] = useState<string | null>(null);
   const credits = (n: number) => `${n} AI ${n === 1 ? "credit" : "credits"} left.`;

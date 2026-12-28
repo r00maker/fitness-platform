@@ -27,7 +27,8 @@ You can edit the title and message yourself at any time. To have the writer chan
 
 - **Changes are free at first:** each draft comes with 3 free changes for 30 minutes. After that, a change uses 1 AI credit and brings 3 more free ones. It asks before using a credit.
 - **Nothing is overwritten:** once you've written something, a new draft or change appears as a suggestion. Choose **Use this** or **Keep mine**.
-- **Go back for free:** every version, including your own text, stays under **Versions** while you're on the page. Tap one to bring it back.
+- **Go back for free:** every version, including your own text, stays under **Versions**. Tap one to bring it back.
+- **Clicked away by mistake?** Your draft (both boxes, the versions and the free changes left) is kept on that device for 10 minutes after you last change it. Come back to Tell clients and it's there. **Start again** clears it, and sending clears it too.
 
 **What clients have been told** lists everything sent lately: notices, banners and emails. A notice that's still showing (or scheduled) can be **edited** (to fix a typo or change when it ends) or **taken down** early, which also cancels a push that hasn't gone yet. A push that's already been sent stays as it was.
 

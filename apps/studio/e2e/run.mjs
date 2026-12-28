@@ -193,8 +193,10 @@ try {
       await shot("month");
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Day" }).click();
       await p.getByRole("button", { name: "Today" }).click();
+      await settled();
       await p.locator(".wgrid.single .ev").first().waitFor();
-      ok(`${label}: day view hour by hour, today's classes in it`, (await p.locator(".wgrid.single .ev").count()) >= 1 && (await p.locator(".nowline").count()) <= 1);
+      { const evs = await p.locator(".wgrid.single .ev").count(), lines = await p.locator(".nowline").count();
+        ok(`${label}: day view hour by hour, today's classes in it`, evs >= 1 && lines <= 1, `${evs} classes, ${lines} now lines`); }
       ok(`${label}: day view shows how full each class is`, /\d+\/\d+/.test(await p.locator(".wgrid.single .ev .evr").first().innerText()));
       ok(`${label}: day view fits`, await noHScroll());
       await shot("day");
@@ -582,7 +584,9 @@ try {
       const owed = await call(payerToken, "POST", "/checkout", { planId: pack.id, payWith: "desk" });
       ok(`${label}: setup: Sam Lee orders to pay later`, owed.order?.status === "pending", JSON.stringify(owed).slice(0, 200));
       if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
-      await p.locator(".navitem", { hasText: "Sales" }).click();
+      await p.locator(".navitem", { hasText: "Money" }).click();
+      await p.getByRole("tablist", { name: "Money" }).waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Money opens Sales, with Fees and Shop as tabs`, (await p.getByRole("tablist", { name: "Money" }).getByRole("tab").allInnerTexts()).join("|") === "Sales|Fees|Shop" && (await p.getByRole("tab", { name: "Sales" }).getAttribute("aria-selected")) === "true");
       await p.getByRole("heading", { name: "Sales", level: 1 }).waitFor();
       await p.getByLabel("Totals").waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: Sales shows what's been taken in, refunded and still to collect`, /Taken in\s*SGD [1-9]/.test(await p.getByLabel("Totals").innerText().catch(() => "")) && /Still to collect/.test(await p.getByLabel("Totals").innerText().catch(() => "")));
@@ -652,7 +656,13 @@ try {
       ok(`${label}: Invoice design fits`, await noHScroll());
 
       // Setup: class types (with teaching lists) and templates.
-      const nav = async (name) => { if (label === "phone") await p.getByRole("button", { name: "Menu" }).click(); await p.locator(".navitem").filter({ hasText: new RegExp(`^${name}$`) }).click(); };
+      // As in the preview, related pages share one menu item and show as tabs across the top.
+      const HUB = { "Class types": "Setup", "Templates": "Setup", "Locations and rooms": "Setup", "Studio rules": "Setup", "Staff": "Staff and pay", "Payroll": "Staff and pay", "Sales": "Money", "Fees": "Money", "Shop": "Money", "Clients": "Clients", "Leads": "Clients", "Inbox": "Communication", "Tell clients": "Communication" };
+      const nav = async (name) => {
+        if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+        await p.locator(".navitem").filter({ hasText: new RegExp(`^${HUB[name] ?? name}$`) }).click();
+        if (HUB[name]) { const tab = p.getByRole("tablist", { name: HUB[name] }).getByRole("tab", { name, exact: true }); await tab.waitFor(); if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click(); await p.waitForFunction((n) => [...document.querySelectorAll(".hubtabs [role=tab]")].some((t) => t.textContent === n && t.getAttribute("aria-selected") === "true"), name); }
+      };
       await nav("Class types");
       await p.getByRole("heading", { name: "Class types", level: 1 }).waitFor();
       const classesSec = p.getByRole("region", { name: "Classes" });
@@ -741,7 +751,7 @@ try {
         ok(`${label}: tidy up: ${barre} removed`, gone?.deleted === barre, JSON.stringify(gone)); }
 
       // Locations & rooms: a room with named spots, changed to a plain one, then removed (its classes move).
-      await nav("Locations & rooms");
+      await nav("Locations and rooms");
       await p.getByRole("heading", { name: "Locations & rooms", level: 1 }).waitFor();
       const keppel = p.getByRole("region", { name: "Keppel Bay" });
       ok(`${label}: Locations & rooms lists each location with its time zone`, /Singapore time \(UTC\+8\)/.test(await keppel.innerText().catch(() => "")));
@@ -812,7 +822,7 @@ try {
       await call(owner, "PATCH", "/settings", { waitlistHoldMinutes: holdBefore });
 
       // Team: add someone (they sign in with their email; no password), set a pay rate, change access.
-      await nav("Staff & pay");
+      await nav("Staff");
       await p.getByRole("heading", { name: "Staff & pay", level: 1 }).waitFor();
       const anaRow = p.getByRole("row", { name: "Open Ana Lim" });
       await anaRow.waitFor({ timeout: 8000 }).catch(() => {});
@@ -1181,6 +1191,14 @@ try {
       if (label === "desk") await shot("tell-writer");
       await sug.getByRole("button", { name: "Use this" }).click();
       ok(`${label}: and the versions can be switched back for free`, (await p.getByRole("group", { name: "Versions" }).getByRole("button").count()) >= 2);
+      // A misclick away doesn't lose the draft (or its credit): it's kept for 10 minutes.
+      const draftTitle = await p.getByLabel("Title").inputValue();
+      await p.getByRole("tablist", { name: "Communication" }).getByRole("tab", { name: "Inbox" }).click();
+      await p.getByRole("heading", { name: "Inbox", level: 1 }).waitFor();
+      await p.getByRole("tablist", { name: "Communication" }).getByRole("tab", { name: "Tell clients" }).click();
+      await p.getByRole("heading", { name: "Tell clients", level: 1 }).waitFor();
+      const kept = await p.locator(".keptnote").innerText().catch(() => "");
+      ok(`${label}: after clicking away, the draft is back, with its versions and free changes`, /Your draft from .* is back/.test(kept) && (await p.getByLabel("Title").inputValue()) === draftTitle && (await p.getByRole("group", { name: "Versions" }).getByRole("button").count()) >= 2 && /2 free changes left/.test(await p.getByRole("group", { name: "Change the draft" }).innerText().catch(() => "")), kept);
       const newsTitle = `Lift out of order ${label}`;
       await p.getByLabel("Title").fill(newsTitle);
       await p.getByLabel("Message").fill("Please use the stairs by reception today.");
