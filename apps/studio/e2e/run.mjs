@@ -1156,7 +1156,16 @@ try {
       await writer.getByRole("button", { name: "Write a draft" }).click();
       await p.waitForFunction(() => (document.querySelector('[aria-label="Title"]')?.value ?? "") === "Lift out of order today", null, { timeout: 8000 }).catch(() => {});
       ok(`${label}: Write it for me fills in the title and message to check`, (await p.getByLabel("Title").inputValue()) === "Lift out of order today" && /stairs by reception/.test(await p.getByLabel("Message").inputValue()) && /AI credits? left/.test(await writer.innerText()), await writer.innerText());
+      // Change it for free: the change is offered as a suggestion (the boxes aren't empty), and versions can be switched back.
+      await p.getByRole("group", { name: "Change the draft" }).waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a draft comes with 3 free changes`, /3 free changes left/.test(await p.getByRole("group", { name: "Change the draft" }).innerText().catch(() => "")));
+      await p.getByRole("group", { name: "Quick changes" }).getByRole("button", { name: "Friendlier" }).click();
+      const sug = p.getByRole("group", { name: "Suggested version" });
+      await sug.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: a change is offered as a suggestion, without overwriting the boxes`, /Friendlier/.test(await sug.innerText().catch(() => "")) && /2 free changes left/.test(await p.getByRole("group", { name: "Change the draft" }).innerText().catch(() => "")));
       if (label === "desk") await shot("tell-writer");
+      await sug.getByRole("button", { name: "Use this" }).click();
+      ok(`${label}: and the versions can be switched back for free`, (await p.getByRole("group", { name: "Versions" }).getByRole("button").count()) >= 2);
       const newsTitle = `Lift out of order ${label}`;
       await p.getByLabel("Title").fill(newsTitle);
       await p.getByLabel("Message").fill("Please use the stairs by reception today.");

@@ -133,7 +133,7 @@ export function Tell() {
       {err && <Notice kind="error" title="This didn't load">{err}</Notice>}
       <div className="tcgrid">
         <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
-        {writerOn && <Writer offer={offer} onDraft={(d) => { setTitle(d.title); setMessage(d.message); if (d.important !== undefined) setImportant(d.important); }} />}
+        {writerOn && <Writer offer={offer} current={{ title, message, important }} onApply={(d) => { setTitle(d.title); setMessage(d.message); if (d.important !== undefined) setImportant(d.important); }} />}
         <section className="card tccompose" aria-label="Write it">
           <div className="seg" role="group" aria-label="What is it?" style={{ alignSelf: "flex-start" }}>
             <button type="button" aria-pressed={!offer} onClick={() => { setKind("news"); setNotice(true); }}>Studio news</button>
@@ -246,30 +246,119 @@ function EditNotice({ a, onClose, onDone }: { a: Announcement; onClose(): void; 
 }
 
 /** Draft the title and message from a sentence or two (an AI workflow, 1 AI credit). Nothing is sent. */
-function Writer({ offer, onDraft }: { offer: boolean; onDraft(d: { title: string; message: string; important?: boolean }): void }) {
+interface Version { label: string; title: string; message: string; important?: boolean }
+interface DraftSession { id: string; tweaksLeft: number; expiresAt: string; offer: boolean }
+const TONES = ["Friendlier", "More formal", "Shorter", "More urgent"];
+const clockAt = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit" });
+
+/**
+ * Write it for me (an AI workflow). A draft uses 1 AI credit and comes with a few free changes
+ * ("friendlier", "shorter", or in your own words) for a while; after that a change uses 1 credit and
+ * brings more. Changes rewrite what's in the boxes now, own edits included, keeping every fact.
+ * New drafts and changes appear as suggestions (unless the boxes are empty), so nothing is
+ * overwritten; every version, including your own text, can be brought back for free.
+ */
+function Writer({ offer, current, onApply }: { offer: boolean; current: { title: string; message: string; important: boolean }; onApply(d: { title: string; message: string; important?: boolean }): void }) {
   const [brief, setBrief] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [session, setSession] = useState<DraftSession | null>(null);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [suggestion, setSuggestion] = useState<Version | null>(null);
+  const [how, setHow] = useState("");
+  const [needCredit, setNeedCredit] = useState<string | null>(null);
+  const credits = (n: number) => `${n} AI ${n === 1 ? "credit" : "credits"} left.`;
+  const same = (v: Version) => v.title === current.title && v.message === current.message;
+  /** Put a version in the boxes, first keeping what's there if it isn't saved as a version yet. */
+  const use = (v: Version) => {
+    const mine = current.title.trim() || current.message.trim();
+    setVersions((vs) => (mine && !vs.some(same) ? [...vs, { label: "Your text", title: current.title, message: current.message, important: current.important }] : vs).concat(vs.some((x) => x === v) ? [] : [v]));
+    onApply(v);
+    setSuggestion(null);
+  };
+  /** A new draft or change: straight into empty boxes, otherwise offered as a suggestion. */
+  const arrive = (v: Version) => {
+    if (!current.title.trim() && !current.message.trim()) { setVersions((vs) => [...vs, v]); onApply(v); setSuggestion(null); }
+    else { setVersions((vs) => [...vs, v]); setSuggestion(v); }
+  };
   const write = async () => {
-    setBusy(true); setErr(null); setNote(null);
+    setBusy(true); setErr(null); setNote(null); setNeedCredit(null);
     try {
+      const n = versions.filter((v) => v.label.startsWith("Draft")).length + 1;
       if (offer) {
-        const r = await api<{ draft: { title?: string; text: string }; creditsLeft: number; note: string }>("POST", "/ai/write", { kind: "message", brief: brief.trim() });
-        onDraft({ title: r.draft.title ?? "", message: r.draft.text });
-        setNote(`${r.note} ${r.creditsLeft} AI ${r.creditsLeft === 1 ? "credit" : "credits"} left.`);
+        const r = await api<{ draft: { title?: string; text: string }; session: Omit<DraftSession, "offer">; creditsLeft: number; note: string }>("POST", "/ai/write", { kind: "message", brief: brief.trim() });
+        arrive({ label: `Draft ${n}`, title: r.draft.title ?? "", message: r.draft.text });
+        setSession({ ...r.session, offer: true });
+        setNote(`${r.note} ${credits(r.creditsLeft)}`);
       } else {
-        const r = await api<{ draft: { title: string; message: string; importance: "info" | "important" }; creditsLeft: number; note: string }>("POST", "/agents/write/announcement", { brief: brief.trim() });
-        onDraft({ title: r.draft.title, message: r.draft.message, important: r.draft.importance === "important" });
-        setNote(`${r.note} ${r.creditsLeft} AI ${r.creditsLeft === 1 ? "credit" : "credits"} left.`);
+        const r = await api<{ draft: { title: string; message: string; importance: "info" | "important" }; session: Omit<DraftSession, "offer">; creditsLeft: number; note: string }>("POST", "/agents/write/announcement", { brief: brief.trim() });
+        arrive({ label: `Draft ${n}`, title: r.draft.title, message: r.draft.message, important: r.draft.importance === "important" });
+        setSession({ ...r.session, offer: false });
+        setNote(`${r.note} ${credits(r.creditsLeft)}`);
       }
     } catch (e) { setErr((e as ApiError).message); } finally { setBusy(false); }
   };
+  const change = async (instruction: string, useCredit = false) => {
+    if (!session || !instruction.trim()) return;
+    setBusy(true); setErr(null); setNeedCredit(null);
+    try {
+      const r = await api<{ draft: { title?: string; message?: string; text?: string; importance?: "info" | "important" }; session: Omit<DraftSession, "offer">; creditsUsed: number; creditsLeft: number }>("POST", "/ai/tweak", {
+        sessionId: session.id, instruction: instruction.trim(), useCredit,
+        current: { title: current.title, text: current.message, ...(session.offer ? {} : { importance: current.important ? "important" : "info" }) },
+      });
+      arrive({ label: instruction.trim().charAt(0).toUpperCase() + instruction.trim().slice(1, 40), title: r.draft.title ?? "", message: r.draft.message ?? r.draft.text ?? "", ...(r.draft.importance ? { important: r.draft.importance === "important" } : {}) });
+      setSession({ ...r.session, offer: session.offer });
+      setHow("");
+      setNote(r.creditsUsed ? `That change used 1 AI credit. ${credits(r.creditsLeft)}` : null);
+    } catch (e) {
+      const ae = e as ApiError;
+      if (ae.code === "free_changes_used") { setNeedCredit(ae.message); setSession({ ...session, tweaksLeft: 0 }); }
+      else setErr(ae.message);
+    } finally { setBusy(false); }
+  };
+  const sessionFits = session && session.offer === offer;
+  const freeLeft = sessionFits && session!.tweaksLeft > 0 && new Date(session!.expiresAt) > new Date();
+  const pending = how.trim();
   return (
     <section className="card writer" aria-label="Write it for me" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}><h2>✦ Write it for me</h2><span className="hint">1 AI credit a draft</span></div>
+      <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}><h2>✦ Write it for me</h2><span className="hint">1 AI credit a draft, with {3} free changes</span></div>
       <label className="fld"><span>What's it about? <span className="hint" style={{ fontWeight: 400 }}>A sentence or two is plenty.</span></span><textarea aria-label="What's it about?" rows={2} maxLength={1000} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={offer ? "e.g. bring a friend free this Saturday" : "e.g. lift broken at Keppel Bay today, use the stairs"} /></label>
-      <span className="row" style={{ flexWrap: "wrap" }}><button type="button" className="btn" disabled={busy || brief.trim().length < 3} onClick={() => void write()}>{busy ? "Writing…" : "Write a draft"}</button><span className="hint">It fills in the title and message below for you to check. Nothing is sent until you press Send.</span></span>
+      <span className="row" style={{ flexWrap: "wrap" }}><button type="button" className="btn" disabled={busy || brief.trim().length < 3} onClick={() => void write()}>{busy ? "Writing…" : versions.length ? "Write a new draft" : "Write a draft"}</button><span className="hint">It fills in the title and message below for you to check. Nothing is sent until you press Send.</span></span>
+
+      {sessionFits && (
+        <div className="tweaks" role="group" aria-label="Change the draft">
+          <span className="row" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+            <b>Change it</b>
+            <span className="hint">{freeLeft ? `${session!.tweaksLeft} free ${session!.tweaksLeft === 1 ? "change" : "changes"} left, until ${clockAt(session!.expiresAt)}` : "Free changes used: the next one uses 1 AI credit and brings 3 more"}</span>
+          </span>
+          <span className="hint">It rewrites what's in the boxes now, your own edits included, and keeps every date, time and place.</span>
+          <div className="chips" role="group" aria-label="Quick changes">
+            {TONES.map((t) => <button key={t} type="button" disabled={busy || !current.message.trim()} onClick={() => void change(t.toLowerCase(), !freeLeft)}>{t}</button>)}
+          </div>
+          <span className="row" style={{ flexWrap: "nowrap" }}>
+            <input aria-label="Say how to change it" maxLength={300} value={how} onChange={(e) => setHow(e.target.value)} placeholder="Or say how, e.g. mention the stairs by reception" style={{ flex: 1, minWidth: 0 }} onKeyDown={(e) => { if (e.key === "Enter" && pending) { e.preventDefault(); void change(pending, !freeLeft); } }} />
+            <button type="button" className="btn sm" disabled={busy || !pending || !current.message.trim()} onClick={() => void change(pending, !freeLeft)}>{freeLeft ? "Change it" : "Change it (1 credit)"}</button>
+          </span>
+          {needCredit && <span className="hint" role="status">{needCredit}</span>}
+        </div>
+      )}
+      {session && !sessionFits && versions.length > 0 && <span className="hint">Changes apply to the kind it was drafted as. Write a new draft for {offer ? "an offer" : "studio news"}.</span>}
+
+      {suggestion && (
+        <div className="suggestion" role="group" aria-label="Suggested version">
+          <span className="hint">Suggested: {suggestion.label}</span>
+          {suggestion.title && <b>{suggestion.title}</b>}
+          <span>{suggestion.message}</span>
+          <span className="row"><button type="button" className="btn primary sm" onClick={() => use(suggestion)}>Use this</button><button type="button" className="btn ghost sm" onClick={() => setSuggestion(null)}>Keep mine</button></span>
+        </div>
+      )}
+      {versions.length > 1 && (
+        <div className="chips" role="group" aria-label="Versions">
+          <span className="hint" style={{ alignSelf: "center" }}>Versions (free to switch):</span>
+          {versions.map((v, i) => <button key={i} type="button" aria-pressed={same(v)} title={v.message} onClick={() => use(v)}>{v.label}</button>)}
+        </div>
+      )}
       {note && <span className="hint">{note}</span>}
       {err && <p className="warntext" role="alert">{err}</p>}
     </section>
