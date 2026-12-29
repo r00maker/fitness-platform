@@ -85,6 +85,22 @@ await db.insert(S.packagePlans).values([
   await recordMessage(db, raj, { direction: "in", origin: "contact", kind: "text", body: "Thanks, see you next week", status: "received", at: new Date(Date.now() - 2 * 86_400_000) });
 }
 
+// The bell: an agent that told the owner about classes with no instructor.
+{
+  const [nina] = await db.insert(S.agents).values({ orgId: org!.id, name: "Nina", definition: { when: { type: "daily", time: "09:00" }, job: { type: "no_instructor", daysAhead: 7 }, notify: { roles: [], userIds: [owner!.id] }, sees: ["schedule", "instructors"] } as never }).returning();
+  await db.insert(S.agentMessages).values({ orgId: org!.id, agentId: nina!.id, userId: owner!.id, title: "Nina", body: "2 classes in the next week have no instructor yet.", link: { screen: "schedule", date: new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10) } });
+}
+
+// A stand-in for the assistant (Ask): a short answer with a list, as the real one writes.
+{
+  const { setAssistantModel } = await import("../modules/assistant/model.js");
+  setAssistantModel(async () => ({
+    content: [{ type: "text", text: "To book someone into a class:\n- Open the class from the Schedule\n- Choose **+ Add client**\n- Pick them and check the package", citations: null }],
+    stop_reason: "end_turn",
+    usage: { input_tokens: 900, output_tokens: 60, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+  }) as never);
+}
+
 // A stand-in for the AI writer, so "Write it for me" works without an AI key.
 {
   const { setWriterModel } = await import("../modules/assistant/model.js");

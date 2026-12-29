@@ -1272,7 +1272,7 @@ try {
       await writer.getByLabel("What's it about?").fill("lift broken today, use the stairs");
       await writer.getByRole("button", { name: "Write a draft" }).click();
       await p.waitForFunction(() => (document.querySelector('[aria-label="Title"]')?.value ?? "") === "Lift out of order today", null, { timeout: 8000 }).catch(() => {});
-      ok(`${label}: Write it for me fills in the title and message to check`, (await p.getByLabel("Title").inputValue()) === "Lift out of order today" && /stairs by reception/.test(await p.getByLabel("Message").inputValue()) && /AI credits? left/.test(await writer.innerText()), await writer.innerText());
+      ok(`${label}: Write it for me fills in the title and message to check`, (await p.getByLabel("Title").inputValue()) === "Lift out of order today" && /stairs by reception/.test(await p.getByLabel("Message", { exact: true }).inputValue()) && /AI credits? left/.test(await writer.innerText()), await writer.innerText());
       // Change it for free: the change is offered as a suggestion (the boxes aren't empty), and versions can be switched back.
       await p.getByRole("group", { name: "Change the draft" }).waitFor({ timeout: 8000 }).catch(() => {});
       ok(`${label}: a draft comes with 3 free changes`, /3 free changes left/.test(await p.getByRole("group", { name: "Change the draft" }).innerText().catch(() => "")));
@@ -1293,7 +1293,7 @@ try {
       ok(`${label}: after clicking away, the draft is back, with its versions and free changes`, /Your draft from .* is back/.test(kept) && (await p.getByLabel("Title").inputValue()) === draftTitle && (await p.getByRole("group", { name: "Versions" }).getByRole("button").count()) >= 2 && /2 free changes left/.test(await p.getByRole("group", { name: "Change the draft" }).innerText().catch(() => "")), kept);
       const newsTitle = `Lift out of order ${label}`;
       await p.getByLabel("Title").fill(newsTitle);
-      await p.getByLabel("Message").fill("Please use the stairs by reception today.");
+      await p.getByLabel("Message", { exact: true }).fill("Please use the stairs by reception today.");
       await p.getByRole("checkbox", { name: /Push notification/ }).check();
       await p.getByRole("checkbox", { name: /Important/ }).check();
       const look = p.getByRole("region", { name: "How it looks" });
@@ -1337,7 +1337,7 @@ try {
       await p.getByLabel("Who").selectOption("everyone");
       // News that reads like a promotion, by push: it asks first, and saying No sends nothing.
       await p.getByLabel("Title").fill(`Gift cards at 10% off ${label}`);
-      await p.getByLabel("Message").fill("Get a $100 gift card for just $90 this week.");
+      await p.getByLabel("Message", { exact: true }).fill("Get a $100 gift card for just $90 this week.");
       await p.getByRole("checkbox", { name: /Notice in the app/ }).uncheck();
       await p.getByRole("checkbox", { name: /Push notification/ }).check();
       await p.getByRole("button", { name: "Send", exact: true }).click();
@@ -1713,6 +1713,36 @@ try {
         ok(`${label}: filtering by stars narrows the list`, (await p.getByRole("article", { name: "2 stars from Ivy Ong" }).count()) === 0);
         ok(`${label}: Reviews fits`, await noHScroll());
         if (label === "desk") { await p.getByRole("combobox", { name: "Stars" }).selectOption(""); await ivyRv.waitFor({ timeout: 5000 }).catch(() => {}); await shot("reviews"); }
+      }
+
+      // The bell (messages from agents) and Ask (the assistant), as in the preview.
+      {
+        const bell = p.locator("button.bell:visible");
+        await bell.waitFor({ timeout: 8000 }).catch(() => {});
+        if (label === "desk") ok(`${label}: the bell says there's a new message from an agent`, /Messages from agents, 1 new/.test((await bell.getAttribute("aria-label").catch(() => "")) ?? ""), await bell.getAttribute("aria-label").catch(() => ""));
+        await bell.click();
+        const panel = p.getByRole("dialog", { name: "Messages from agents" });
+        await panel.waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: the bell lists what agents sent, and which agents can message you`, /2 classes in the next week have no instructor yet/.test(await panel.innerText().catch(() => "")) && (await panel.getByRole("button", { name: /^(Mute|Turn on)$/ }).count()) === 1);
+        if (label === "desk") await shot("bell");
+        await panel.getByRole("link", { name: /Nina/ }).click();
+        await p.waitForURL(/\/schedule\?view=day/, { timeout: 5000 }).catch(() => {});
+        ok(`${label}: tapping a message opens that day on the schedule, and it's read`, /\/schedule\?view=day/.test(p.url()) && (await p.locator("button.bell:visible").getAttribute("aria-label")) === "Messages from agents");
+        await settled();
+
+        await p.getByRole("button", { name: "Ask the assistant" }).click();
+        const ask = p.getByRole("dialog", { name: "Assistant" });
+        await ask.waitFor();
+        ok(`${label}: Ask opens a chat, with questions to start from`, /Sees only what your role can see/.test(await ask.innerText()) && (await ask.locator(".asksugg button").count()) >= 3);
+        await ask.getByLabel("Your question").fill("How do I book someone into a class?");
+        await ask.getByRole("button", { name: "Send" }).click();
+        await ask.locator(".askmsg.bot li").first().waitFor({ timeout: 8000 }).catch(() => {});
+        ok(`${label}: the answer shows as steps, with what to tap in bold`, (await ask.locator(".askmsg.bot li").count()) === 3 && (await ask.locator(".askmsg.bot b", { hasText: "+ Add client" }).count()) === 1);
+        ok(`${label}: owners see how many AI credits are left`, /AI credits? left this month/.test(await ask.innerText()));
+        ok(`${label}: the chat fits`, await noHScroll() && await ask.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; }));
+        if (label === "phone") await shot("ask");
+        await ask.getByRole("button", { name: "Close assistant" }).click();
+        ok(`${label}: and it closes`, (await p.getByRole("dialog", { name: "Assistant" }).count()) === 0);
       }
       await signOut();
 
