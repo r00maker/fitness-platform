@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { ROLE_LABEL, useSession } from "../lib/session";
+import { Ask, Bell, useAgentMessages } from "./Assistant";
 
 export function Notice({ kind = "info", title, children }: { kind?: "info" | "ok" | "warn" | "error"; title?: string; children?: ReactNode }) {
   return (
@@ -127,6 +128,8 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [studio?.id]);
   const here = hubOf(where.pathname);
   if (here && here.tabs.some(([t]) => t === where.pathname)) lastTab.current[here.id] = where.pathname;
+  // Messages from agents, for the bell (one feed for the menu's bell and the phone's top bar).
+  const feed = useAgentMessages(!!studio && features.agents !== false);
   if (!studio) return null;
   const role = studio.role as Role;
   const inst = role === "instructor";
@@ -170,13 +173,17 @@ export function Layout({ children }: { children: ReactNode }) {
         <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
         <b>{studio.name}</b>
         {studio.sample && <span className="tag warn" style={{ marginLeft: "auto" }}>Sample data</span>}
+        <span style={{ marginLeft: studio.sample ? 0 : "auto" }}><Bell feed={feed} /></span>
       </div>
       {open && <div className="scrim" onClick={() => setOpen(false)} />}
       <nav className={`side ${open ? "open" : ""}`} aria-label="Main">
-        <Link to="/" className="brand" style={{ textDecoration: "none", color: "inherit" }}>
-          <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
-          <span><b>{studio.name}</b><small>{ROLE_LABEL[studio.role]}{studio.sample ? " · Sample data" : ""}</small></span>
-        </Link>
+        <div className="brand">
+          <Link to="/" style={{ textDecoration: "none", color: "inherit", display: "flex", gap: 10, alignItems: "center", minWidth: 0 }}>
+            <span className="mark" aria-hidden="true">{studio.name.slice(0, 1)}</span>
+            <span><b>{studio.name}</b><small>{ROLE_LABEL[studio.role]}{studio.sample ? " · Sample data" : ""}</small></span>
+          </Link>
+          <Bell feed={feed} />
+        </div>
         {groups.map(([g, items], i) => {
           const last = i === groups.length - 1;
           if (!items.length && !last) return null;
@@ -202,6 +209,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <TrialBar />
         <HubTabs path={where.pathname} role={role} features={features} />
         {children}
+        <Ask key={studio.id} />
       </main>
     </div>
   );

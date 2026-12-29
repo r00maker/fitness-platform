@@ -903,3 +903,58 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .pickchip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); font-weight: 600; }
 .rvfilters .fld select { min-width: 140px; }
 @media (max-width: 520px) { .rvrow.rvinstr { grid-template-columns: 26px minmax(0, 1fr) 48px 24px; } .rvrow.rvinstr .rvbar { display: none; } .fbreply { flex-wrap: wrap; } }
+
+/* Ask and the bell (as in the preview) */
+.agav { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 18px; color: #fff; background: hsl(var(--h) 45% 36%); }
+.agav.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 13px; }
+.agchrome { position: relative; margin-left: auto; }
+.bell { position: relative; }
+.bdot { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.bellpanel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 25; width: min(360px, calc(100vw - 32px)); background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow-y: auto; }
+.bellpanel h3 { margin: 0; font-size: 14px; }
+.agmsgs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.agmsgs button { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 0; background: none; padding: 8px; border-radius: 10px; font: inherit; font-size: 13px; color: var(--fg); }
+.agmsgs button:hover, .agmsgs button:focus-visible { background: var(--sunk); }
+.agmsgs button.new { background: var(--accent-soft); }
+.agmutes { border-top: 1px solid var(--line-soft); padding-top: 8px; display: grid; gap: 6px; }
+
+/* Ask */
+.askbtn { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20; display: inline-flex; gap: 6px; align-items: center; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--accent); color: var(--accent-fg); font: inherit; font-weight: 700; box-shadow: var(--shadow); }
+body:has(.selbar) .askbtn { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+.askpanel { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 26; width: min(400px, calc(100vw - 32px)); height: min(600px, calc(100vh - 100px)); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.askpanel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); }
+.askpanel header div { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.askpanel header b { font-size: 15px; }
+.askmsgs { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.askmsg { max-width: 88%; padding: 8px 11px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; }
+.askmsg p { margin: 0 0 6px; } .askmsg p:last-child { margin: 0; }
+.askmsg ul { margin: 4px 0; padding-left: 18px; }
+.askmsg.me { align-self: flex-end; background: var(--accent); color: var(--accent-fg); border-bottom-right-radius: 4px; }
+.askmsg.bot { align-self: flex-start; background: var(--sunk); border-bottom-left-radius: 4px; }
+.askhi p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.typing { display: flex; gap: 4px; }
+.typing span { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: askdot 1s infinite ease-in-out; }
+.typing span:nth-child(2) { animation-delay: .15s; } .typing span:nth-child(3) { animation-delay: .3s; }
+@keyframes askdot { 0%, 80%, 100% { opacity: .3; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .typing span { animation: none; } }
+.askact { margin-top: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.askact.done { border-color: var(--ok); }
+.asksugg { display: flex; flex-direction: column; gap: 6px; padding: 0 14px 10px; }
+.asksugg button { text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 13px; }
+.asksugg button:hover, .asksugg button:focus-visible { border-color: var(--accent); }
+.askform { display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
+.askform input { flex: 1; min-width: 0; }
+.askfoot { font-size: 12px; color: var(--muted); padding: 0 14px 10px; }
+.agav { background: hsl(var(--h) 45% 32%); }
+/* The bell's count: dark text on the light red used in dark mode. */
+.bdot { color: var(--surface); }
+.agmsgs a, .agmsgs .agmsg { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border-radius: 10px; padding: 8px; font-size: 13px; color: var(--fg); text-decoration: none; }
+.agmsgs a:hover, .agmsgs a:focus-visible { background: var(--sunk); }
+.agmsgs a.new, .agmsgs .agmsg.new { background: var(--accent-soft); }
+.brand .agchrome { margin-left: auto; }
+.brand { align-items: center; }
+.tagbtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+.askpanel header .linkbtn { min-height: 0; }
+@media (max-width: 900px) { .side .agchrome { display: none; } }
+/* In the menu on computers, the bell's panel opens beside the menu (not off the left edge). */
+.side .bellpanel { position: fixed; left: 16px; top: 64px; right: auto; }
