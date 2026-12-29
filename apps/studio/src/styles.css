@@ -16,6 +16,15 @@
     color-scheme: dark;
   }
 }
+/* Always dark (Preferences, Appearance): the same colours as the device's dark mode. */
+:root[data-theme="dark"] {
+  --bg: #0f1513; --surface: #161e1b; --sunk: #1c2622; --line: #2a3631; --line-soft: #222d29; --fg: #e4ebe8; --muted: #97a59f;
+  --accent: #4cc1ad; --accent-fg: #0b1210; --accent-soft: #163a33; --warn: #f2b65a; --warn-soft: #3a2b12; --info: #93b2e8; --info-soft: #1b2740;
+  --danger: #f58b80; --danger-fg: #2a0d0a; --danger-soft: #3d1a17; --ok: #6fd18c; --ok-soft: #15321f; --shadow: 0 18px 40px -20px rgba(0, 0, 0, .7);
+  --chart: #2ea590;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
@@ -958,3 +967,14 @@ body:has(.selbar) .askbtn { bottom: calc(84px + env(safe-area-inset-bottom, 0px)
 @media (max-width: 900px) { .side .agchrome { display: none; } }
 /* In the menu on computers, the bell's panel opens beside the menu (not off the left edge). */
 .side .bellpanel { position: fixed; left: 16px; top: 64px; right: auto; }
+
+/* Preferences: appearance (as in the preview) */
+.themepick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.themepick button { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--fg); font-weight: 600; font-size: 13px; text-align: left; }
+.themepick button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.themepick .mini { height: 58px; border-radius: 8px; border: 1px solid var(--line); overflow: hidden; display: grid; grid-template-columns: 30% 1fr; }
+.themepick .mini i { display: block; }
+.themepick .mini .l { background: #f4f6f4; } .themepick .mini .l + i { background: linear-gradient(#fff 0 30%, #edf0ed 30% 42%, #fff 42%); }
+.themepick .mini .d { background: #0f1513; } .themepick .mini .d + i { background: linear-gradient(#161e1b 0 30%, #2a3631 30% 42%, #161e1b 42%); }
+.themepick .mini.sys { grid-template-columns: 1fr 1fr; } .themepick .mini.sys .l + i { background: #0f1513; }
+@media (max-width: 520px) { .themepick { grid-template-columns: 1fr; } }

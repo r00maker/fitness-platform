@@ -27,6 +27,7 @@ import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 import { BookingPage, Closures, Features, Payments, StudioDetails } from "./pages/SetupMore";
 import { Feedback, ReviewsPage } from "./pages/Feedback";
+import { Preferences } from "./pages/Preferences";
 
 function Gate() {
   const { loading, signedIn, studio } = useSession();
@@ -69,6 +70,7 @@ function Gate() {
         {(manager || studio.role === "front_desk") && <Route path="/inbox" element={<Inbox />} />}
         {(manager || studio.role === "front_desk") && <Route path="/tell" element={<Tell />} />}
         {(studio.role === "instructor" || studio.role === "front_desk") && <Route path="/my-pay" element={<MyPay />} />}
+        <Route path="/preferences" element={<Preferences />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>
