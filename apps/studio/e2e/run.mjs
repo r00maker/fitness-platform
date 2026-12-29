@@ -657,7 +657,7 @@ try {
 
       // Setup: class types (with teaching lists) and templates.
       // As in the preview, related pages share one menu item and show as tabs across the top.
-      const HUB = { "Class types": "Setup", "Templates": "Setup", "Locations and rooms": "Setup", "Studio rules": "Setup", "Staff": "Staff and pay", "Payroll": "Staff and pay", "Sales": "Money", "Fees": "Money", "Shop": "Money", "Clients": "Clients", "Leads": "Clients", "Inbox": "Communication", "Tell clients": "Communication" };
+      const HUB = { "Studio details": "Setup", "Payments": "Setup", "Booking page": "Setup", "Closures and holidays": "Setup", "Features": "Setup", "Class types": "Setup", "Templates": "Setup", "Locations and rooms": "Setup", "Studio rules": "Setup", "Staff": "Staff and pay", "Payroll": "Staff and pay", "Sales": "Money", "Fees": "Money", "Shop": "Money", "Clients": "Clients", "Leads": "Clients", "Inbox": "Communication", "Tell clients": "Communication" };
       const nav = async (name) => {
         if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
         await p.locator(".navitem").filter({ hasText: new RegExp(`^${HUB[name] ?? name}$`) }).click();
@@ -820,6 +820,98 @@ try {
       await p.getByRole("button", { name: "Undo changes" }).click();
       ok(`${label}: Studio rules fits`, await noHScroll());
       await call(owner, "PATCH", "/settings", { waitlistHoldMinutes: holdBefore });
+
+      // The rest of Setup, as in the preview: studio details, payments, booking page, closures and features.
+      {
+        await nav("Studio details");
+        await p.getByRole("heading", { name: "Studio details", level: 1 }).waitFor();
+        await p.getByLabel("UEN").waitFor();
+        ok(`${label}: Setup has the preview's tabs`, (await p.getByRole("tablist", { name: "Setup" }).getByRole("tab").allInnerTexts()).join("|") === "Studio details|Payments|Booking page|Class types|Templates|Locations and rooms|Closures and holidays|Studio rules|Features");
+        await p.getByLabel("Registered business name").fill("Harbour Pilates Pte. Ltd.");
+        await p.getByLabel("UEN").fill("12345");
+        await p.getByRole("button", { name: "Save details" }).click();
+        ok(`${label}: a UEN in the wrong format is caught`, /right format/.test(await p.getByRole("alert").first().innerText().catch(() => "")));
+        await p.getByLabel("UEN").fill("201912345k");
+        await p.getByRole("button", { name: "Save details" }).click();
+        await p.getByText("Studio details saved.").waitFor({ timeout: 5000 }).catch(() => {});
+        const biz = await call(owner, "GET", "/settings");
+        ok(`${label}: studio details are saved for invoices`, biz.legalName === "Harbour Pilates Pte. Ltd." && biz.uen === "201912345K", `${biz.legalName} ${biz.uen}`);
+        ok(`${label}: Studio details fits`, await noHScroll());
+
+        await nav("Payments");
+        await p.getByRole("heading", { name: "Payments", level: 1 }).waitFor();
+        await p.getByRole("region", { name: "How clients pay" }).waitFor();
+        ok(`${label}: Payments says how things stand with Stripe, and how clients pay`, /aren't set up on this platform yet/.test(await p.getByRole("region", { name: "Stripe" }).innerText()) && (await p.getByRole("checkbox", { name: "Paying at the studio" }).isChecked()) && (await p.getByRole("checkbox", { name: "Online payments" }).isDisabled()) && !(await p.getByRole("checkbox", { name: "Online payments" }).isChecked()));
+        ok(`${label}: Payments fits`, await noHScroll());
+        if (label === "desk") await shot("payments");
+
+        await nav("Booking page");
+        await p.getByRole("heading", { name: "Booking page", level: 1 }).waitFor();
+        const link = p.getByRole("form", { name: "Your link" }).getByLabel("Link", { exact: true });
+        await link.waitFor();
+        await link.fill("-x");
+        await p.getByRole("button", { name: "Save", exact: true }).click();
+        await p.getByRole("form", { name: "Your link" }).getByRole("alert").waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: a link that won't work is caught`, /lowercase letters, numbers and dashes/.test(await p.getByRole("form", { name: "Your link" }).getByRole("alert").innerText().catch(() => "")));
+        const slug = `harbour-${label}-${Date.now().toString(36)}`;
+        await link.fill(slug);
+        const on = p.getByRole("checkbox", { name: "Booking page on" });
+        if (!(await on.isChecked())) await on.check();
+        await p.getByRole("button", { name: "Save", exact: true }).click();
+        await p.getByText(/Saved\. Your booking page is/).waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: the booking page link is saved, and the website code uses it`, (await call(owner, "GET", "/booking-page")).slug === slug && (await p.getByLabel("Code for your website").innerText()).includes(`data-studio-schedule="${slug}"`));
+        ok(`${label}: Booking page fits`, await noHScroll());
+        if (label === "desk") await shot("booking-page");
+
+        await nav("Closures and holidays");
+        await p.getByRole("heading", { name: "Closures and holidays", level: 1 }).waitFor();
+        const shut = plusDays(today, label === "desk" ? 200 : 230);
+        const shutName = `Floor repairs ${label}`;
+        await p.getByRole("button", { name: "+ Add closure" }).click();
+        await dialog.getByLabel("Name").fill(shutName);
+        await dialog.getByLabel("First day closed").fill(shut);
+        await dialog.getByLabel("Last day closed").fill(plusDays(shut, 1));
+        await dialog.getByText("What will happen").waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: adding a closure says what will happen first`, /No classes are on the schedule for these days/.test(await dialog.innerText()) && /Recurring classes skip these days/.test(await dialog.innerText()));
+        await dialog.getByRole("button", { name: "Add closure" }).click();
+        await dialog.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+        const shutCard = p.getByRole("article", { name: shutName });
+        await shutCard.waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: the closure is listed, for all locations, over 2 days`, /\(2 days\) · All locations/.test(await shutCard.innerText().catch(() => "")) && /Coming up/.test(await shutCard.innerText().catch(() => "")));
+        await shutCard.getByRole("button", { name: "Edit" }).click();
+        await dialog.getByLabel(/Message to clients/).fill("Back on Monday!");
+        await dialog.getByRole("button", { name: "Save" }).click();
+        await shutCard.getByText(/Back on Monday/).waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: and its message to clients can be changed`, /Clients see: “Back on Monday!”/.test(await shutCard.innerText().catch(() => "")));
+        if (label === "desk") await shot("closures");
+        await shutCard.getByRole("button", { name: "Remove" }).click();
+        ok(`${label}: removing a closure asks first`, /Recurring classes it left out come back/.test(await dialog.innerText().catch(() => "")));
+        await dialog.getByRole("button", { name: "Remove closure" }).click();
+        await shutCard.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+        ok(`${label}: and it's gone`, (await p.getByRole("article", { name: shutName }).count()) === 0);
+        ok(`${label}: Closures fits`, await noHScroll());
+
+        await nav("Features");
+        await p.getByRole("heading", { name: "Features", level: 1 }).waitFor();
+        const leadsSw = p.getByRole("checkbox", { name: "Leads", exact: true });
+        await leadsSw.waitFor();
+        ok(`${label}: Features lists what's on, in two groups`, (await p.getByRole("region", { name: "Growing the studio" }).count()) === 1 && (await p.getByRole("region", { name: "Running the studio" }).count()) === 1 && (await leadsSw.isChecked()));
+        if (label === "desk") await shot("features");
+        // The switch changes once the API has done it (it may ask first).
+        await leadsSw.click();
+        const sure = p.getByRole("alertdialog");
+        if (await sure.waitFor({ timeout: 2500 }).then(() => true, () => false)) await sure.getByRole("button", { name: "Yes, go ahead" }).click();
+        await p.getByText(/Leads is off/).waitFor({ timeout: 5000 }).catch(() => {});
+        if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+        await p.locator(".navitem").filter({ hasText: /^Clients$/ }).click();
+        await p.getByRole("heading", { name: "Clients", level: 1 }).waitFor();
+        ok(`${label}: with Leads off, Clients has no Leads tab`, (await p.getByRole("tablist", { name: "Clients" }).count()) === 0);
+        await nav("Features");
+        await p.getByRole("checkbox", { name: "Leads", exact: true }).click();
+        await p.getByText(/Leads is on/).waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: and switching it back on brings it back`, (await call(owner, "GET", "/settings")).features?.leads === true);
+        ok(`${label}: Features fits`, await noHScroll());
+      }
 
       // Team: add someone (they sign in with their email; no password), set a pay rate, change access.
       await nav("Staff");

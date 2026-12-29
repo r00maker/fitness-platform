@@ -33,7 +33,7 @@ function fakeStripe() {
   f.api = {
     async createAccount(p) { f.calls.push(["createAccount", p]); return { id: "acct_new", charges_enabled: false, payouts_enabled: false, details_submitted: false, requirements: { currently_due: ["external_account", "tos_acceptance.date"] } }; },
     async getAccount(id) { return { id, charges_enabled: true, payouts_enabled: true, details_submitted: true, requirements: { currently_due: [] } }; },
-    async accountLink(account) { f.calls.push(["accountLink", account]); return { url: `https://connect.stripe.com/setup/${account}` }; },
+    async accountLink(account, urls) { f.calls.push(["accountLink", account, urls]); return { url: `https://connect.stripe.com/setup/${account}` }; },
     async createCustomer(account, p) { f.calls.push(["createCustomer", account, p.userId]); return { id: `cus_${++n}` }; },
     async enabledMethods() { return ["card", "apple_pay", "google_pay", "link", "paynow", "grabpay"]; },
     async createCheckoutSession(account, p) {
@@ -92,6 +92,10 @@ describe("payments: connecting Stripe", () => {
     expect((await s.owner.call("GET", "/payments")).body.status).toBe("not_connected");
     expect((await admin.call("POST", "/payments/connect")).status).toBe(403);
     const r = await s.owner.call("POST", "/payments/connect");
+    // Stripe sends the owner back to Setup, Payments in the studio app, not the client app.
+    const link = f.calls.find((c) => c[0] === "accountLink")?.[2] as { refresh: string; return: string };
+    expect(link.return).toBe("https://app.skedoo.io/payments?stripe=back");
+    expect(link.refresh).toBe("https://app.skedoo.io/payments?stripe=again");
     expect(r.status).toBe(200);
     expect(r.body.url).toContain("acct_new");
     expect(f.calls.find((c) => c[0] === "createAccount")![1]).toMatchObject({ country: "SG", orgId: s.orgId, currency: "SGD", capabilities: ["card_payments", "paynow_payments", "grabpay_payments"] });

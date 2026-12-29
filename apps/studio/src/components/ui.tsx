@@ -76,19 +76,30 @@ const HUBS: { id: string; label: string; icon: IconName; roles: Role[]; tabs: [s
   { id: "clients", label: "Clients", icon: "people", roles: ["owner", "admin"], tabs: [["/clients", "Clients"], ["/leads", "Leads"]] },
   { id: "money", label: "Money", icon: "receipt", roles: ["owner", "admin"], tabs: [["/sales", "Sales"], ["/fees", "Fees"], ["/shop", "Shop"]] },
   { id: "staff", label: "Staff and pay", icon: "badge", roles: ["owner", "admin"], tabs: [["/team", "Staff"], ["/payroll", "Payroll"]] },
-  { id: "setup", label: "Setup", icon: "sliders", roles: ["owner", "admin"], tabs: [["/class-types", "Class types"], ["/templates", "Templates"], ["/locations", "Locations and rooms"], ["/rules", "Studio rules"]] },
+  { id: "setup", label: "Setup", icon: "sliders", roles: ["owner", "admin"], tabs: [["/studio-details", "Studio details"], ["/payments", "Payments"], ["/booking-page", "Booking page"], ["/class-types", "Class types"], ["/templates", "Templates"], ["/locations", "Locations and rooms"], ["/closures", "Closures and holidays"], ["/rules", "Studio rules"], ["/features", "Features"]] },
 ];
 type Entry = { to: string; label: string; icon: IconName; end?: boolean; hub?: (typeof HUBS)[number] };
+type Features = Partial<Record<"marketing" | "giftCards" | "loyalty" | "referrals" | "leads" | "reviews" | "shop" | "payroll" | "inbox" | "agents", boolean>>;
+/** Pages hidden when their feature is switched off (Setup, Features), as in the preview. */
+const pageOn = (path: string, f: Features) =>
+  path === "/leads" ? f.leads !== false
+    : path === "/payroll" || path === "/my-pay" ? f.payroll !== false
+    : path === "/inbox" ? f.inbox !== false
+    : path === "/shop" ? f.shop !== false || f.giftCards !== false
+    : path === "/pickups" ? f.shop !== false || f.loyalty !== false
+    : true;
+const tabsFor = (hub: (typeof HUBS)[number], f: Features) => hub.tabs.filter(([t]) => pageOn(t, f));
 const hubOf = (path: string) => HUBS.find((h) => h.tabs.some(([t]) => path === t || path.startsWith(`${t}/`)));
 
 /** Tabs across the top of a page that shares a menu item with others. */
-function HubTabs({ path, role }: { path: string; role: Role }) {
+function HubTabs({ path, role, features }: { path: string; role: Role; features: Features }) {
   const hub = hubOf(path);
-  if (!hub || !hub.roles.includes(role) || hub.tabs.length < 2 || !hub.tabs.some(([t]) => t === path)) return null;
+  const tabs = hub ? tabsFor(hub, features) : [];
+  if (!hub || !hub.roles.includes(role) || tabs.length < 2 || !tabs.some(([t]) => t === path)) return null;
   return (
     <div className="hubtabs" role="tablist" aria-label={hub.label}>
       <span className="hubname">{hub.label}</span>
-      {hub.tabs.map(([t, l]) => <Link key={t} to={t} role="tab" aria-selected={t === path}>{l}</Link>)}
+      {tabs.map(([t, l]) => <Link key={t} to={t} role="tab" aria-selected={t === path}>{l}</Link>)}
     </div>
   );
 }
@@ -101,6 +112,14 @@ export function Layout({ children }: { children: ReactNode }) {
   useEffect(() => setOpen(false), [where.pathname]);
   // Each hub remembers its last tab, so the menu item takes you back to it.
   const lastTab = useRef<Record<string, string>>({});
+  // Which features are on, so switched-off pages leave the menu (refreshed when Features changes).
+  const [features, setFeatures] = useState<Features>({});
+  useEffect(() => {
+    const load = () => { api<{ features?: Features }>("GET", "/settings").then((s) => setFeatures(s.features ?? {}), () => {}); };
+    load();
+    window.addEventListener("skedoo:features-changed", load);
+    return () => window.removeEventListener("skedoo:features-changed", load);
+  }, [studio?.id]);
   const here = hubOf(where.pathname);
   if (here && here.tabs.some(([t]) => t === where.pathname)) lastTab.current[here.id] = where.pathname;
   if (!studio) return null;
@@ -109,7 +128,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const manager = role === "owner" || role === "admin";
   const hubEntry = (id: string): Entry[] => {
     const h = HUBS.find((x) => x.id === id)!;
-    return h.roles.includes(role) ? [{ to: lastTab.current[h.id] ?? h.tabs[0]![0], label: h.label, icon: h.icon, hub: h }] : [];
+    const tabs = tabsFor(h, features);
+    if (!h.roles.includes(role) || !tabs.length) return [];
+    // A hub left with one page is just that page ("Staff" when Payroll is off).
+    if (tabs.length === 1) return [{ to: tabs[0]![0], label: tabs[0]![1], icon: h.icon }];
+    const last = lastTab.current[h.id];
+    return [{ to: last && tabs.some(([t]) => t === last) ? last : tabs[0]![0], label: h.label, icon: h.icon, hub: h }];
   };
   // As in the preview: grouped by what you're doing, with related pages under one item.
   const groups: [string, Entry[]][] = [
@@ -118,13 +142,13 @@ export function Layout({ children }: { children: ReactNode }) {
       { to: "/schedule", label: inst ? "My schedule" : "Schedule", icon: "cal" },
       ...(role !== "front_desk" ? [{ to: "/cover", label: "Cover requests", icon: "swap" as const }] : []),
       ...hubEntry("comms"),
-      ...(!inst ? [{ to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
+      ...(!inst && pageOn("/pickups", features) ? [{ to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
     ]],
     ["Clients & sales", manager ? [...hubEntry("clients"), ...hubEntry("money"), { to: "/packages", label: "Packages", icon: "pack" }] : []],
     ["Growth", manager ? [{ to: "/marketing", label: "Marketing", icon: "spark" }, { to: "/reports", label: "Reports", icon: "chart" }, { to: "/automations", label: "Automations", icon: "flow" }] : []],
     ["Team", hubEntry("staff")],
     ["Setup", hubEntry("setup")],
-    ["Account", inst || role === "front_desk" ? [{ to: "/my-pay", label: "My pay", icon: "wallet" }] : []],
+    ["Account", (inst || role === "front_desk") && pageOn("/my-pay", features) ? [{ to: "/my-pay", label: "My pay", icon: "wallet" }] : []],
   ];
   const item = (n: Entry) => n.hub
     ? <Link key={n.label} to={n.to} onClick={() => setOpen(false)} className="navitem" aria-current={here?.id === n.hub.id ? "page" : undefined}><Icon name={n.icon} />{n.label}</Link>
@@ -167,7 +191,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </nav>
       <main id="main" className={`main ${where.pathname.startsWith("/schedule") ? "full" : ""}`}>
         <TrialBar />
-        <HubTabs path={where.pathname} role={role} />
+        <HubTabs path={where.pathname} role={role} features={features} />
         {children}
       </main>
     </div>

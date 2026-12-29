@@ -18,6 +18,20 @@ async function setup(settings: Partial<typeof organizations.$inferInsert> = {}) 
   return { s, foh, mk };
 }
 
+describe("studio details", () => {
+  it("saves the business details for invoices, and checks a Singapore UEN's format", async () => {
+    const s = await studio();
+    const bad = await s.owner.call("PATCH", "/settings", { uen: "12345" });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields.uen).toMatch(/right format/);
+    const ok = await s.owner.call("PATCH", "/settings", { legalName: "Harbour Pilates Pte. Ltd.", uen: "201912345k", gstNumber: null, address: "10 Anson Road", phone: "+65 6123 4567", website: "harbour.sg", instagram: "@harbour" });
+    expect(ok.status, JSON.stringify(ok.body)).toBe(200);
+    expect(ok.body).toMatchObject({ legalName: "Harbour Pilates Pte. Ltd.", uen: "201912345K", website: "harbour.sg" });
+    const fd = await person(s.orgId, "front_desk", "Faye");
+    expect((await fd.call("PATCH", "/settings", { legalName: "x" })).status).toBe(403);
+  });
+});
+
 describe("access levels", () => {
   it("Front of House sees the whole schedule and rosters, can take attendance, and nothing else", async () => {
     const { s, foh, mk } = await setup({ bookingClosesMinutesBefore: 0 });
