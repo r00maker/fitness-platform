@@ -85,8 +85,9 @@ export async function paymentRoutes(app: FastifyInstance) {
         org = await getOrg(db, org.id);
         await audit(db, { orgId: org.id, actorId: req.auth.userId, action: "payments.connect_started", entityType: "organization", entityId: org.id });
       }
-      const base = config.PUBLIC_APP_URL;
-      const link = await api.accountLink(org.stripeAccountId!, { refresh: `${base}/setup/payments?stripe=again`, return: `${base}/setup/payments?stripe=back` });
+      // Back to Setup, Payments in the studio app (not the client app).
+      const base = config.STUDIO_APP_URL.replace(/\/$/, "");
+      const link = await api.accountLink(org.stripeAccountId!, { refresh: `${base}/payments?stripe=again`, return: `${base}/payments?stripe=back` });
       return { url: link.url };
     } catch (err) {
       if (err instanceof StripeError) throw conflict("stripe_error", `Stripe said: ${err.message}`);

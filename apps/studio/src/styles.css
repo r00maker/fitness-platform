@@ -823,3 +823,48 @@ details.nums > summary { cursor: pointer; font-size: 13px; color: var(--muted); 
 .hubtabs a:hover { color: var(--fg); }
 .hubtabs a[aria-selected="true"] { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
 @media (max-width: 640px) { .hubtabs .hubname { display: none; } }
+
+/* Setup: studio details, payments, booking page, closures, features (as in the preview) */
+.cllist { margin: 6px 0 0; font-size: 12.5px; }
+.clcard b { font-size: 14.5px; }
+.featsum { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.featsum b { color: var(--fg); }
+.featlist { display: flex; flex-direction: column; }
+.featrow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+.featrow:first-child { border-top: 0; padding-top: 4px; }
+.featrow b { font-size: 14px; }
+.featrow p { margin: 2px 0 0; font-size: 13px; color: var(--muted); max-width: 60ch; }
+.featrow .switch { flex: none; }
+.bizgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px }
+.bizgrid label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600 }
+.bizgrid input { width: 100%; font-weight: 400 }
+.paysteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; counter-reset: none; }
+.paysteps li { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-radius: 10px; background: var(--sunk); min-width: 0; }
+.paysteps li span { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 1.5px solid var(--line); background: var(--surface); }
+.paysteps li.now { color: var(--fg); background: var(--accent-soft); }
+.paysteps li.now span { border-color: var(--accent); color: var(--accent); }
+.paysteps li.done { color: var(--fg); }
+.paysteps li.done span { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+@media (max-width: 560px) { .paysteps { grid-template-columns: 1fr; } }
+.payrow { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.payrow > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.payrow > div span { font-size: 13px; color: var(--muted); }
+.payrow.off b { color: var(--muted); }
+.payfees { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; padding: 12px; margin-top: 8px; border-radius: 10px; background: var(--sunk); }
+.payfees .fl { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.payfees input { width: 64px; }
+.payfees .inline2 { flex-wrap: nowrap; gap: 6px; align-items: center; font-weight: 500; }
+.payfees .hint { grid-column: 1 / -1; }
+.payex { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.payex b { font-size: 13px; }
+.bplink { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding-left: 10px; font-weight: 400; overflow: hidden; max-width: 560px }
+.bplink .muted { white-space: nowrap; font-size: 13.5px }
+.bplink input { border: 0 !important; box-shadow: none !important; flex: 1; min-width: 80px; padding: 9px 10px 9px 2px; background: transparent; font: inherit; font-weight: 600 }
+.bpcode { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap }
+.bpcode pre { flex: 1; min-width: 0; margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--sunk); border: 1px solid var(--line); font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-all }
+.clcard { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tablewrap { overflow-x: auto; }
+.payfees .row input { width: 90px; }
+.payfees .hint, .payfees .row:has(.btn) { grid-column: 1 / -1; }
+@media (max-width: 640px) { .bizgrid { grid-template-columns: 1fr; } .bizgrid > .row { grid-column: auto !important; } }

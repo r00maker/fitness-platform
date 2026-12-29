@@ -25,6 +25,7 @@ import { Marketing } from "./pages/Marketing";
 import { Automations } from "./pages/Automations";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
+import { BookingPage, Closures, Features, Payments, StudioDetails } from "./pages/SetupMore";
 
 function Gate() {
   const { loading, signedIn, studio } = useSession();
@@ -48,6 +49,11 @@ function Gate() {
         {manager && <Route path="/templates" element={<Templates />} />}
         {manager && <Route path="/locations" element={<Rooms />} />}
         {manager && <Route path="/rules" element={<StudioRules />} />}
+        {manager && <Route path="/studio-details" element={<StudioDetails />} />}
+        {manager && <Route path="/payments" element={<Payments />} />}
+        {manager && <Route path="/booking-page" element={<BookingPage />} />}
+        {manager && <Route path="/closures" element={<Closures />} />}
+        {manager && <Route path="/features" element={<Features />} />}
         {manager && <Route path="/team" element={<Team />} />}
         {manager && <Route path="/payroll" element={<Payroll />} />}
         {manager && <Route path="/reports" element={<Reports />} />}

@@ -88,6 +88,8 @@ export async function settingsRoutes(app: FastifyInstance) {
     const fields: Record<string, string> = {};
     if (next.lateCancelFeeEnabled && next.lateCancelFeeCents <= 0) fields.lateCancelFeeCents = "Set the fee amount, or switch the fee off.";
     if (next.noShowFeeEnabled && next.noShowFeeCents <= 0) fields.noShowFeeCents = "Set the fee amount, or switch the fee off.";
+    // Studio details: a Singapore UEN has a set format (it's printed on invoices and receipts).
+    if (input.uen && next.currency === "SGD" && !schemas.UEN_PATTERN.test(input.uen)) fields.uen = "That UEN isn't in the right format (like 201912345K or 53412345D).";
     if (Object.keys(fields).length) throw badRequest("invalid_input", "Some details need fixing.", { fields });
     // New wording = new version; earlier signatures stay valid and record the version they signed.
     const waiverVersion = input.waiverText !== undefined && input.waiverText !== current.waiverText ? current.waiverVersion + 1 : current.waiverVersion;
