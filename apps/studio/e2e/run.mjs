@@ -194,7 +194,8 @@ try {
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Day" }).click();
       await p.getByRole("button", { name: "Today" }).click();
       await settled();
-      await p.locator(".wgrid.single .ev").first().waitFor();
+      // Wait for today's classes to be drawn (the day view redraws once today's data arrives).
+      await p.waitForFunction(() => document.querySelectorAll(".wgrid.single .ev").length >= 1 && document.querySelector(".canvas")?.getAttribute("aria-busy") !== "true", null, { timeout: 10000 }).catch(() => {});
       { const evs = await p.locator(".wgrid.single .ev").count(), lines = await p.locator(".nowline").count();
         ok(`${label}: day view hour by hour, today's classes in it`, evs >= 1 && lines <= 1, `${evs} classes, ${lines} now lines`); }
       ok(`${label}: day view shows how full each class is`, /\d+\/\d+/.test(await p.locator(".wgrid.single .ev .evr").first().innerText()));
@@ -1743,6 +1744,29 @@ try {
         if (label === "phone") await shot("ask");
         await ask.getByRole("button", { name: "Close assistant" }).click();
         ok(`${label}: and it closes`, (await p.getByRole("dialog", { name: "Assistant" }).count()) === 0);
+      }
+
+      // Preferences: appearance follows the account to every device.
+      {
+        if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+        await p.locator(".navitem").filter({ hasText: /^Preferences$/ }).click();
+        await p.getByRole("heading", { name: "Preferences", level: 1 }).waitFor();
+        const look = p.getByRole("group", { name: "Appearance" });
+        await look.getByRole("button", { name: /^Dark/ }).click();
+        await p.waitForFunction(() => document.documentElement.dataset.theme === "dark", null, { timeout: 5000 }).catch(() => {});
+        const bg = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+        ok(`${label}: choosing Dark turns the app dark at once`, bg === "rgb(15, 21, 19)", bg);
+        await p.getByText("Dark it is.").waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: and it's saved to the account`, (await call(owner, "GET", "/me")).theme === "dark");
+        await p.reload();
+        await p.getByRole("heading", { name: "Preferences", level: 1 }).waitFor();
+        ok(`${label}: it stays dark after a reload`, (await p.evaluate(() => document.documentElement.dataset.theme)) === "dark" && (await look.getByRole("button", { name: /^Dark/ }).getAttribute("aria-pressed")) === "true");
+        if (label === "desk") await shot("preferences-dark");
+        await look.getByRole("button", { name: /^Match my device/ }).click();
+        await p.waitForFunction(() => !document.documentElement.dataset.theme, null, { timeout: 5000 }).catch(() => {});
+        await p.getByText("Matching your device.").waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: and back to matching the device`, (await call(owner, "GET", "/me")).theme === "system" && !(await p.evaluate(() => document.documentElement.dataset.theme)));
+        ok(`${label}: Preferences fits`, await noHScroll());
       }
       await signOut();
 

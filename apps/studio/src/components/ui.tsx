@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { ROLE_LABEL, useSession } from "../lib/session";
 import { Ask, Bell, useAgentMessages } from "./Assistant";
+import { applyTheme } from "../lib/theme";
 
 export function Notice({ kind = "info", title, children }: { kind?: "info" | "ok" | "warn" | "error"; title?: string; children?: ReactNode }) {
   return (
@@ -50,6 +51,7 @@ const I = {
   megaphone: <path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zM16 8.5a4 4 0 0 1 0 7M18.5 6a7.5 7.5 0 0 1 0 12" />,
   chat: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
   pack: <><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" /><path d="M4 8.5 12 13l8-4.5M12 13v7" /></>,
+  sun: <><circle cx="12" cy="12" r="3" /><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" /></>,
   star: <path d="m12 4 2.4 5 5.3.6-4 3.6 1.1 5.3L12 15.8 7.2 18.5l1.1-5.3-4-3.6 5.3-.6z" />,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
@@ -128,6 +130,8 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [studio?.id]);
   const here = hubOf(where.pathname);
   if (here && here.tabs.some(([t]) => t === where.pathname)) lastTab.current[here.id] = where.pathname;
+  // The account's appearance choice, so it's the same on every device.
+  useEffect(() => { api<{ theme?: "system" | "light" | "dark" }>("GET", "/me").then((u) => { if (u.theme) applyTheme(u.theme); }, () => {}); }, [studio?.id]);
   // Messages from agents, for the bell (one feed for the menu's bell and the phone's top bar).
   const feed = useAgentMessages(!!studio && features.agents !== false);
   if (!studio) return null;
@@ -160,6 +164,7 @@ export function Layout({ children }: { children: ReactNode }) {
     ["Account", [
       ...((inst || role === "front_desk") && pageOn("/my-pay", features) ? [{ to: "/my-pay", label: "My pay", icon: "wallet" as const }] : []),
       ...(inst && pageOn("/reviews", features) ? [{ to: "/reviews", label: "My reviews", icon: "star" as const }] : []),
+      { to: "/preferences", label: "Preferences", icon: "sun" as const },
     ]],
   ];
   const item = (n: Entry) => n.hub
