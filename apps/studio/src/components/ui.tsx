@@ -49,6 +49,7 @@ const I = {
   megaphone: <path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1zM16 8.5a4 4 0 0 1 0 7M18.5 6a7.5 7.5 0 0 1 0 12" />,
   chat: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
   pack: <><path d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5z" /><path d="M4 8.5 12 13l8-4.5M12 13v7" /></>,
+  star: <path d="m12 4 2.4 5 5.3.6-4 3.6 1.1 5.3L12 15.8 7.2 18.5l1.1-5.3-4-3.6 5.3-.6z" />,
   book: <><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10a2 2 0 0 1 2 2v13a1.5 1.5 0 0 0-1.5-1.5h-5A1.5 1.5 0 0 1 4 16Z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H14a2 2 0 0 0-2 2v13a1.5 1.5 0 0 1 1.5-1.5h5A1.5 1.5 0 0 0 20 16Z" /></>,
 };
 export const Icon = ({ name }: { name: keyof typeof I }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{I[name]}</svg>;
@@ -75,6 +76,7 @@ const HUBS: { id: string; label: string; icon: IconName; roles: Role[]; tabs: [s
   { id: "comms", label: "Communication", icon: "chat", roles: ["owner", "admin", "front_desk"], tabs: [["/inbox", "Inbox"], ["/tell", "Tell clients"]] },
   { id: "clients", label: "Clients", icon: "people", roles: ["owner", "admin"], tabs: [["/clients", "Clients"], ["/leads", "Leads"]] },
   { id: "money", label: "Money", icon: "receipt", roles: ["owner", "admin"], tabs: [["/sales", "Sales"], ["/fees", "Fees"], ["/shop", "Shop"]] },
+  { id: "feedback", label: "Feedback", icon: "chat", roles: ["owner", "admin", "front_desk"], tabs: [["/feedback", "Feedback"], ["/reviews", "Reviews"]] },
   { id: "staff", label: "Staff and pay", icon: "badge", roles: ["owner", "admin"], tabs: [["/team", "Staff"], ["/payroll", "Payroll"]] },
   { id: "setup", label: "Setup", icon: "sliders", roles: ["owner", "admin"], tabs: [["/studio-details", "Studio details"], ["/payments", "Payments"], ["/booking-page", "Booking page"], ["/class-types", "Class types"], ["/templates", "Templates"], ["/locations", "Locations and rooms"], ["/closures", "Closures and holidays"], ["/rules", "Studio rules"], ["/features", "Features"]] },
 ];
@@ -85,16 +87,19 @@ const pageOn = (path: string, f: Features) =>
   path === "/leads" ? f.leads !== false
     : path === "/payroll" || path === "/my-pay" ? f.payroll !== false
     : path === "/inbox" ? f.inbox !== false
+    : path === "/reviews" ? f.reviews !== false
     : path === "/shop" ? f.shop !== false || f.giftCards !== false
     : path === "/pickups" ? f.shop !== false || f.loyalty !== false
     : true;
-const tabsFor = (hub: (typeof HUBS)[number], f: Features) => hub.tabs.filter(([t]) => pageOn(t, f));
+/** Pages within a hub that only some roles open (Reviews: owners and admins; Front of House has Feedback). */
+const ROLE_PAGES: Record<string, Role[]> = { "/reviews": ["owner", "admin"] };
+const tabsFor = (hub: (typeof HUBS)[number], f: Features, role: Role) => hub.tabs.filter(([t]) => pageOn(t, f) && (!ROLE_PAGES[t] || ROLE_PAGES[t]!.includes(role)));
 const hubOf = (path: string) => HUBS.find((h) => h.tabs.some(([t]) => path === t || path.startsWith(`${t}/`)));
 
 /** Tabs across the top of a page that shares a menu item with others. */
 function HubTabs({ path, role, features }: { path: string; role: Role; features: Features }) {
   const hub = hubOf(path);
-  const tabs = hub ? tabsFor(hub, features) : [];
+  const tabs = hub ? tabsFor(hub, features, role) : [];
   if (!hub || !hub.roles.includes(role) || tabs.length < 2 || !tabs.some(([t]) => t === path)) return null;
   return (
     <div className="hubtabs" role="tablist" aria-label={hub.label}>
@@ -128,7 +133,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const manager = role === "owner" || role === "admin";
   const hubEntry = (id: string): Entry[] => {
     const h = HUBS.find((x) => x.id === id)!;
-    const tabs = tabsFor(h, features);
+    const tabs = tabsFor(h, features, role);
     if (!h.roles.includes(role) || !tabs.length) return [];
     // A hub left with one page is just that page ("Staff" when Payroll is off).
     if (tabs.length === 1) return [{ to: tabs[0]![0], label: tabs[0]![1], icon: h.icon }];
@@ -144,11 +149,15 @@ export function Layout({ children }: { children: ReactNode }) {
       ...hubEntry("comms"),
       ...(!inst && pageOn("/pickups", features) ? [{ to: "/pickups", label: "Pickups", icon: "bag" as const }] : []),
     ]],
-    ["Clients & sales", manager ? [...hubEntry("clients"), ...hubEntry("money"), { to: "/packages", label: "Packages", icon: "pack" }] : []],
-    ["Growth", manager ? [{ to: "/marketing", label: "Marketing", icon: "spark" }, { to: "/reports", label: "Reports", icon: "chart" }, { to: "/automations", label: "Automations", icon: "flow" }] : []],
+    // Front of House answers feedback; for owners and admins it sits with Growth, beside Reviews.
+    ["Clients & sales", manager ? [...hubEntry("clients"), ...hubEntry("money"), { to: "/packages", label: "Packages", icon: "pack" }] : role === "front_desk" ? hubEntry("feedback") : []],
+    ["Growth", manager ? [{ to: "/marketing", label: "Marketing", icon: "spark" }, { to: "/reports", label: "Reports", icon: "chart" }, { to: "/automations", label: "Automations", icon: "flow" }, ...hubEntry("feedback")] : []],
     ["Team", hubEntry("staff")],
     ["Setup", hubEntry("setup")],
-    ["Account", (inst || role === "front_desk") && pageOn("/my-pay", features) ? [{ to: "/my-pay", label: "My pay", icon: "wallet" }] : []],
+    ["Account", [
+      ...((inst || role === "front_desk") && pageOn("/my-pay", features) ? [{ to: "/my-pay", label: "My pay", icon: "wallet" as const }] : []),
+      ...(inst && pageOn("/reviews", features) ? [{ to: "/reviews", label: "My reviews", icon: "star" as const }] : []),
+    ]],
   ];
   const item = (n: Entry) => n.hub
     ? <Link key={n.label} to={n.to} onClick={() => setOpen(false)} className="navitem" aria-current={here?.id === n.hub.id ? "page" : undefined}><Icon name={n.icon} />{n.label}</Link>

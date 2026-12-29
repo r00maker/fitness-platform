@@ -103,6 +103,8 @@ describe("the Reviews page", () => {
     expect((await outbox("review.low")).filter((n) => n.channel === "email").map((n) => n.userId)).toEqual([s.owner.id]);
 
     const all = (await s.owner.call("GET", "/reviews")).body;
+    // Times show in the studio's own time zone.
+    expect(all.timezone).toBe("Asia/Singapore");
     expect(all.summary).toMatchObject({ count: 4, average: 3.5, low: 1, text: "3.5 out of 5 from 4 reviews." });
     expect(all.summary.distribution).toEqual([{ stars: 5, count: 1 }, { stars: 4, count: 1 }, { stars: 3, count: 1 }, { stars: 2, count: 1 }, { stars: 1, count: 0 }]);
     expect(all.byInstructor.map((x: { name: string; average: number }) => x.average).sort()).toEqual([2.5, 4.5]);

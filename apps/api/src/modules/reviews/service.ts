@@ -193,6 +193,8 @@ export async function listReviews(
       classStartsAt: x.startsAt.toISOString(),
     })),
     scope: { allInstructors: all },
+    /** The studio's time zone, so class times show as the studio sees them. */
+    timezone: (await getOrg(db, auth.orgId)).timezone,
   };
 }
 
