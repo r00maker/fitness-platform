@@ -661,7 +661,7 @@ try {
       const nav = async (name) => {
         if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
         await p.locator(".navitem").filter({ hasText: new RegExp(`^${HUB[name] ?? name}$`) }).click();
-        if (HUB[name]) { const tab = p.getByRole("tablist", { name: HUB[name] }).getByRole("tab", { name, exact: true }); await tab.waitFor(); if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click(); await p.waitForFunction((n) => [...document.querySelectorAll(".hubtabs [role=tab]")].some((t) => t.textContent === n && t.getAttribute("aria-selected") === "true"), name); }
+        if (HUB[name]) { const tab = p.getByRole("tablist", { name: HUB[name], exact: true }).getByRole("tab", { name, exact: true }); await tab.waitFor(); if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click(); await p.waitForFunction((n) => [...document.querySelectorAll(".hubtabs [role=tab]")].some((t) => t.textContent === n && t.getAttribute("aria-selected") === "true"), name); }
       };
       await nav("Class types");
       await p.getByRole("heading", { name: "Class types", level: 1 }).waitFor();
@@ -1667,6 +1667,53 @@ try {
         await dialog.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
         ok(`${label}: Escape closes it`, (await dialog.count()) === 0);
       }
+
+      // Feedback and Reviews (as in the preview): Ivy's 2-star review and her note about the changing room.
+      {
+        HUB.Feedback = "Feedback"; HUB.Reviews = "Feedback";
+        await nav("Feedback");
+        await p.getByRole("heading", { name: "Feedback", level: 1 }).waitFor();
+        ok(`${label}: Feedback and Reviews share a menu item, under Growth`, (await p.getByRole("tablist", { name: "Feedback", exact: true }).getByRole("tab").allInnerTexts()).join("|") === "Feedback|Reviews");
+        const topics = p.getByRole("tablist", { name: "Feedback topics" });
+        await topics.waitFor();
+        ok(`${label}: feedback is kept apart by topic, with what needs attention first`, /Needs attention/.test(await topics.innerText()) && /Facilities and comfort/.test(await topics.innerText()));
+        const low = p.getByRole("article", { name: "Ivy Ong: 2 stars" });
+        if (label === "desk") {
+          await low.waitFor({ timeout: 5000 }).catch(() => {});
+          ok(`${label}: a low review waits to be followed up, with the class time in the studio's time zone`, /The room was too cold/.test(await low.innerText().catch(() => "")) && /Mat Pilates · \w{3} \d+ \w{3}, 9:00 am/.test(await low.innerText().catch(() => "")), await low.innerText().catch(() => ""));
+          await shot("feedback");
+          await low.getByLabel("Private reply to Ivy Ong").fill("Sorry about that, Ivy. We've turned the heating up.");
+          await low.getByRole("button", { name: "Mark as followed up" }).click();
+          await low.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+          ok(`${label}: following it up takes it off the list`, (await p.getByRole("article", { name: "Ivy Ong: 2 stars" }).count()) === 0 && /No low reviews waiting/.test(await p.locator("main").innerText()));
+          const note = p.getByRole("article", { name: "Ivy Ong: Facilities and comfort" });
+          await note.getByLabel("Reply to Ivy Ong").fill("Thanks Ivy, more hooks are on the way.");
+          await note.getByRole("button", { name: "Send reply" }).click();
+          await p.getByText("Reply sent to Ivy.").waitFor({ timeout: 5000 }).catch(() => {});
+          await topics.getByRole("tab", { name: /Facilities and comfort/ }).click();
+          const noteAgain = p.getByRole("article", { name: "Ivy Ong: Facilities and comfort" });
+          await noteAgain.getByText("Thanks Ivy, more hooks are on the way.").waitFor({ timeout: 5000 }).catch(() => {});
+          ok(`${label}: a reply shows in the thread, and it's marked Replied`, (await noteAgain.getByLabel("Status").inputValue()) === "in_progress");
+          await noteAgain.getByLabel("Status").selectOption("resolved");
+          await p.getByText("Marked as sorted.").waitFor({ timeout: 5000 }).catch(() => {});
+          await p.getByRole("button", { name: "Sorted", exact: true }).click();
+          ok(`${label}: sorted feedback moves under Sorted`, (await p.getByRole("article", { name: "Ivy Ong: Facilities and comfort" }).count()) === 1);
+        } else {
+          ok(`${label}: once followed up, nothing is waiting`, /No low reviews waiting/.test(await p.locator("main").innerText()) && /Nothing new/.test(await p.locator("main").innerText()));
+        }
+        ok(`${label}: Feedback fits`, await noHScroll());
+        await nav("Reviews");
+        await p.getByRole("heading", { name: "Reviews", level: 1 }).waitFor();
+        const ivyRv = p.getByRole("article", { name: "2 stars from Ivy Ong" });
+        await ivyRv.waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: Reviews shows the average, how people rated, and each review`, /^2$/.test((await p.locator(".rvbig b").first().innerText().catch(() => "")).trim()) && /The room was too cold/.test(await ivyRv.innerText().catch(() => "")) && /Followed up/.test(await ivyRv.innerText().catch(() => "")));
+        ok(`${label}: and each instructor's average`, /Ana Lim/.test(await p.getByRole("region", { name: "By instructor" }).innerText().catch(() => "")));
+        await p.getByRole("combobox", { name: "Stars" }).selectOption("5");
+        await p.getByText("No reviews for this choice yet.").first().waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: filtering by stars narrows the list`, (await p.getByRole("article", { name: "2 stars from Ivy Ong" }).count()) === 0);
+        ok(`${label}: Reviews fits`, await noHScroll());
+        if (label === "desk") { await p.getByRole("combobox", { name: "Stars" }).selectOption(""); await ivyRv.waitFor({ timeout: 5000 }).catch(() => {}); await shot("reviews"); }
+      }
       await signOut();
 
       // Instructor: only their own classes.
@@ -1707,6 +1754,14 @@ try {
       const onDay = (await calOn(coverDay)).filter((x) => x.localDate === coverDay);
       const askClass = onDay.find((x) => x.localStartTime === "07:00"), arrangeClass = onDay.find((x) => x.localStartTime === "18:30");
       const askDate = (await call(owner, "GET", `/sessions/${askClass.id}`)).displayDate;
+      ok(`${label}: instructors see My reviews: their own classes, first names and initials only`, await (async () => {
+        if (label === "phone") await p.getByRole("button", { name: "Menu" }).click();
+        await p.locator(".navitem", { hasText: "My reviews" }).click();
+        await p.getByRole("heading", { name: "My reviews", level: 1 }).waitFor();
+        const rv = p.getByRole("article", { name: "2 stars from Ivy O." });
+        await rv.waitFor({ timeout: 5000 }).catch(() => {});
+        return (await rv.count()) === 1 && (await p.getByLabel("Instructor").count()) === 0 && !/Ivy Ong/.test(await p.locator("main").innerText());
+      })());
       ok(`${label}: instructors have Cover requests in the menu`, (await p.locator(".navitem").allInnerTexts()).includes("Cover requests"));
       await inApp(`/classes/${askClass.id}`);
       await p.getByRole("button", { name: "Ask for cover" }).click();

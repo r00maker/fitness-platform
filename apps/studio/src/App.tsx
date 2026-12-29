@@ -26,6 +26,7 @@ import { Automations } from "./pages/Automations";
 import { ClientPage } from "./pages/ClientPage";
 import { Cover } from "./pages/Cover";
 import { BookingPage, Closures, Features, Payments, StudioDetails } from "./pages/SetupMore";
+import { Feedback, ReviewsPage } from "./pages/Feedback";
 
 function Gate() {
   const { loading, signedIn, studio } = useSession();
@@ -62,6 +63,8 @@ function Gate() {
         {manager && <Route path="/shop" element={<Shop />} />}
         {manager && <Route path="/marketing" element={<Marketing />} />}
         {manager && <Route path="/automations" element={<Automations />} />}
+        {(manager || studio.role === "front_desk") && <Route path="/feedback" element={<Feedback />} />}
+        {(manager || studio.role === "instructor") && <Route path="/reviews" element={<ReviewsPage />} />}
         {(manager || studio.role === "front_desk") && <Route path="/pickups" element={<Pickups />} />}
         {(manager || studio.role === "front_desk") && <Route path="/inbox" element={<Inbox />} />}
         {(manager || studio.role === "front_desk") && <Route path="/tell" element={<Tell />} />}

@@ -121,6 +121,8 @@ export async function staffFeedback(db: DbOrTx, auth: AuthContext, q: { category
     },
     categories,
     feedback: rows.map((r) => ({ ...present(r.f, replies.get(r.f.id) ?? [], r.where), clientName: `${r.first} ${r.last}` })),
+    /** The studio's time zone, so times show as the studio sees them. */
+    timezone: (await getOrg(db, auth.orgId)).timezone,
   };
 }
 

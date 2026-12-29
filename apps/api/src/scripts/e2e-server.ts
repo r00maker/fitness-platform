@@ -55,7 +55,10 @@ for (let d = 0; d < 7; d++) {
   const [past] = await db.insert(S.classSessions).values({ orgId: org!.id, classTypeId: mat!.id, locationId: tp!.id, instructorId: ana!.id, startsAt: starts, endsAt: new Date(starts.getTime() + 50 * 60_000), capacity: 6 }).returning();
   const [ivy] = await db.insert(S.users).values({ firstName: "Ivy", lastName: "Ong", email: "ivy@client.test" }).returning();
   await db.insert(S.memberships).values({ orgId: org!.id, userId: ivy!.id, role: "client" });
-  await db.insert(S.bookings).values({ orgId: org!.id, sessionId: past!.id, clientId: ivy!.id, source: "staff", payment: "pay_later", attendance: "present" });
+  const [ivyBooking] = await db.insert(S.bookings).values({ orgId: org!.id, sessionId: past!.id, clientId: ivy!.id, source: "staff", payment: "pay_later", attendance: "present" }).returning();
+  // Feedback and Reviews: Ivy rated the class 2 stars, and left a note about the changing room.
+  await db.insert(S.reviews).values({ orgId: org!.id, bookingId: ivyBooking!.id, sessionId: past!.id, clientId: ivy!.id, instructorId: ana!.id, classTypeId: mat!.id, locationId: tp!.id, rating: 2, comment: "The room was too cold." });
+  await db.insert(S.feedback).values({ orgId: org!.id, clientId: ivy!.id, category: "facilities", message: "The changing room could use more hooks.", locationId: tp!.id });
 }
 await db.insert(S.packagePlans).values([
   { orgId: org!.id, name: "5-class pack", kind: "credits", credits: 5, priceCents: 15000, validityValue: 2, validityUnit: "months", onSale: true },
