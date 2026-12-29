@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { clock, dayNum, dowShort, minutesBetween, plural, shortDay } from "../lib/format";
 import { Avatar } from "../components/ui";
@@ -40,9 +40,15 @@ export interface GridProps {
   closedOn(d: string): { id: string; name: string }[];
   /** Double-clicking an empty time (people who can change the schedule): add a class there. */
   onSlot?(date: string, startTime: string): void;
+  /** Dragging a class to another time or day (people who can change the schedule, with a mouse). */
+  onMove?(s: CalSession, date: string, startTime: string): void;
+  /** Said when a class is dropped somewhere it can't go. */
+  onRefuse?(msg: string): void;
 }
+const SNAP = 15;
+const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, onSlot }: GridProps) {
+export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, onSlot, onMove, onRefuse }: GridProps) {
   const single = days.length === 1;
   const byDay = days.map((d) => layoutLanes(sessions.filter((s) => s.localDate === d)));
   // 6am to 10pm, or wider when a class starts earlier or ends later.
@@ -83,6 +89,60 @@ export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, o
     return () => { window.removeEventListener("resize", onResize); clearTimeout(t); };
   });
 
+  // Drag to move (as in the preview): press on a class and move the mouse; it snaps to the quarter
+  // hour, shows the new time, and asks before moving. A plain click still opens the class.
+  const drag = useRef<{ s: CalSession; x: number; y: number; grab: number; len: number; moving: boolean; el: HTMLElement } | null>(null);
+  const swallow = useRef(false);
+  const [ghost, setGhostState] = useState<{ date: string; start: number; len: number } | null>(null);
+  const ghostRef = useRef<typeof ghost>(null);
+  const setGhost = (g: typeof ghost) => { ghostRef.current = g; setGhostState(g); };
+  const minAt = (col: HTMLElement, clientY: number) => first * 60 + ((clientY - col.getBoundingClientRect().top) / HOUR) * 60;
+  useEffect(() => {
+    if (!onMove) return;
+    const move = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      if (!d.moving) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 6) return;
+        d.moving = true;
+        d.el.classList.add("dragging");
+        document.body.classList.add("caldrag");
+      }
+      d.el.style.pointerEvents = "none";
+      const col = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>(".dcol[data-date]");
+      d.el.style.pointerEvents = "";
+      if (!col) return;
+      const raw = minAt(col, e.clientY) - d.grab;
+      const start = Math.max(first * 60, Math.min(last * 60 - d.len, Math.round(raw / SNAP) * SNAP));
+      setGhost({ date: col.dataset.date!, start, len: d.len });
+    };
+    const up = () => {
+      const d = drag.current;
+      drag.current = null;
+      if (!d) return;
+      document.body.classList.remove("caldrag");
+      d.el.classList.remove("dragging");
+      if (!d.moving) return;
+      swallow.current = true;
+      setTimeout(() => { swallow.current = false; }, 0);
+      const g = ghostRef.current;
+      setGhost(null);
+      if (g && (g.date !== d.s.localDate || hm(g.start) !== d.s.localStartTime.slice(0, 5))) {
+        if (g.date < today || (g.date === today && g.start < nowMin)) onRefuse?.("Classes can't be moved to a time that has passed.");
+        else onMove(d.s, g.date, hm(g.start));
+      }
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    return () => { document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); };
+  });
+  const grab = (s: CalSession, past: boolean) => onMove && s.status !== "cancelled" && !past ? (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.pointerType !== "mouse") return;
+    const col = e.currentTarget.closest<HTMLElement>(".dcol");
+    if (!col) return;
+    drag.current = { s, x: e.clientX, y: e.clientY, grab: minAt(col, e.clientY) - toMin(s.localStartTime), len: Math.max(15, minutesBetween(s.startsAt, s.endsAt)), moving: false, el: e.currentTarget };
+  } : undefined;
+
   const empty = single && !byDay[0]!.length;
   return (
     <div className="gridscroll">
@@ -104,7 +164,8 @@ export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, o
         <div className="wg-body">
           <div className="gutter" aria-hidden="true">{hours.map((h) => <div key={h} className="hr">{h === first ? "" : clock(`${h}:00`)}</div>)}</div>
           {days.map((d, i) => (
-            <div key={d} className={`dcol ${d === today ? "today" : ""} ${closedOn(d).length ? "closed" : ""}`} style={{ height: hours.length * HOUR }} aria-label={shortDay(d)} role="group"
+            <div key={d} data-date={d} className={`dcol ${d === today ? "today" : ""} ${closedOn(d).length ? "closed" : ""}`} style={{ height: hours.length * HOUR }} aria-label={shortDay(d)} role="group"
+              onClickCapture={(ev) => { if (swallow.current) { ev.preventDefault(); ev.stopPropagation(); swallow.current = false; } }}
               onDoubleClick={onSlot ? (ev) => {
                 if (ev.target !== ev.currentTarget) return;
                 // To the quarter hour under the pointer.
@@ -113,17 +174,20 @@ export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, o
                 onSlot(d, `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
               } : undefined}>
               {d === today && nowMin >= first * 60 && nowMin <= last * 60 && <div className="nowline" style={{ top: (nowMin - first * 60) * (HOUR / 60) }} aria-hidden="true" />}
-              {byDay[i]!.map((e) => <Block key={e.s.id} e={e} first={first} single={single} past={d < today || (d === today && e.end <= nowMin)} staffView={staffView} />)}
+              {byDay[i]!.map((e) => { const past = d < today || (d === today && e.start <= nowMin); return <Block key={e.s.id} e={e} first={first} single={single} past={d < today || (d === today && e.end <= nowMin)} staffView={staffView} onGrab={grab(e.s, past)} />; })}
+              {ghost && ghost.date === d && (
+                <div className="evghost" aria-hidden="true" style={{ top: (ghost.start - first * 60) * (HOUR / 60), height: Math.max(24, ghost.len * (HOUR / 60)) }}>{clock(hm(ghost.start))} – {clock(hm(ghost.start + ghost.len))}</div>
+              )}
             </div>
           ))}
         </div>
       </div>
-      {onSlot && <p className="calhint">Double-click an empty time to add a class there.</p>}
+      {onSlot && <p className="calhint">Double-click an empty time to add a class there.{onMove ? " Drag a class to move it." : ""}</p>}
     </div>
   );
 }
 
-function Block({ e, first, single, past, staffView }: { e: Placed; first: number; single: boolean; past: boolean; staffView: boolean }) {
+function Block({ e, first, single, past, staffView, onGrab }: { e: Placed; first: number; single: boolean; past: boolean; staffView: boolean; onGrab?: (ev: React.PointerEvent<HTMLDivElement>) => void }) {
   const { s } = e;
   const top = (e.start - first * 60) * (HOUR / 60);
   const height = Math.max(24, (e.end - e.start) * (HOUR / 60));
@@ -153,9 +217,9 @@ function Block({ e, first, single, past, staffView }: { e: Placed; first: number
       : <><span className="et">{clock(s.localStartTime)}</span><span className="en">{s.classType.name}</span><span className="em">{meta}</span></>;
   const h = `${height}px`;
   return (
-    <div className={`ev ${past ? "past" : ""} ${cx ? "cx" : ""} ${s.isAppointment ? "appt" : ""} ${single && tight ? "tight" : ""}`} data-h={h}
+    <div className={`ev ${past ? "past" : ""} ${cx ? "cx" : ""} ${s.isAppointment ? "appt" : ""} ${single && tight ? "tight" : ""} ${onGrab ? "movable" : ""}`} data-h={h} onPointerDown={onGrab}
       style={{ top, height: h, left: `${(e.lane / e.lanes) * 100}%`, width: `${100 / e.lanes}%`, ["--t" as string]: s.color }}>
-      <Link to={`/classes/${s.id}`} aria-label={`${s.classType.name}, ${shortDay(s.localDate)} ${clock(s.localStartTime)}${cx ? ", cancelled" : ""}${flags.length ? `. ${flags.join(", ")}` : ""}`}>
+      <Link to={`/classes/${s.id}`} draggable={false} onDragStart={(ev) => ev.preventDefault()} aria-label={`${s.classType.name}, ${shortDay(s.localDate)} ${clock(s.localStartTime)}${cx ? ", cancelled" : ""}${flags.length ? `. ${flags.join(", ")}` : ""}`}>
         {inner}
         {flags.length > 0 && <span className={`flag ${onlyNoInstructor ? "info" : ""}`} title={flags.join(", ")} aria-hidden="true">{onlyNoInstructor ? "i" : "!"}</span>}
       </Link>

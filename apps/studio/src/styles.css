@@ -978,3 +978,11 @@ body:has(.selbar) .askbtn { bottom: calc(84px + env(safe-area-inset-bottom, 0px)
 .themepick .mini .d { background: #0f1513; } .themepick .mini .d + i { background: linear-gradient(#161e1b 0 30%, #2a3631 30% 42%, #161e1b 42%); }
 .themepick .mini.sys { grid-template-columns: 1fr 1fr; } .themepick .mini.sys .l + i { background: #0f1513; }
 @media (max-width: 520px) { .themepick { grid-template-columns: 1fr; } }
+
+/* Drag a class to move it (as in the preview) */
+.ev.movable { cursor: grab; }
+.ev.dragging { opacity: .45; }
+.caldrag, .caldrag * { cursor: grabbing !important; user-select: none; }
+.evghost { position: absolute; left: 2px; right: 2px; border: 2px dashed var(--accent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 12px; font-weight: 700; color: var(--fg); padding: 3px 6px; pointer-events: none; z-index: 5; }
+/* Room at the bottom of every page so the Ask button never covers the last item. */
+body:has(.askbtn) .main { padding-bottom: 72px; }
