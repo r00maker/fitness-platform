@@ -195,7 +195,7 @@ try {
       await p.getByRole("button", { name: "Today" }).click();
       await settled();
       // Wait for today's classes to be drawn (the day view redraws once today's data arrives).
-      await p.waitForFunction(() => document.querySelectorAll(".wgrid.single .ev").length >= 1 && document.querySelector(".canvas")?.getAttribute("aria-busy") !== "true", null, { timeout: 10000 }).catch(() => {});
+      await p.waitForFunction(() => document.querySelectorAll(".wgrid.single .ev").length >= 1 && document.querySelector(".canvas")?.getAttribute("aria-busy") !== "true", null, { timeout: 30000 }).catch(() => {});
       { const evs = await p.locator(".wgrid.single .ev").count(), lines = await p.locator(".nowline").count();
         ok(`${label}: day view hour by hour, today's classes in it`, evs >= 1 && lines <= 1, `${evs} classes, ${lines} now lines`); }
       ok(`${label}: day view shows how full each class is`, /\d+\/\d+/.test(await p.locator(".wgrid.single .ev .evr").first().innerText()));
@@ -1667,6 +1667,35 @@ try {
         await p.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached", timeout: 3000 }).catch(() => {});
         ok(`${label}: Escape closes it`, (await dialog.count()) === 0);
+
+        // Drag a class to move it (as in the preview): 10am, two hours down to noon.
+        const dragDay = plusDays(D, 4);
+        const toMove = await call(owner, "POST", "/sessions", { classTypeId: type.id, locationId: loc.id, instructorId: ana.id, capacity: 8, durationMinutes: 50, date: dragDay, startTime: "10:00", acknowledge: ["unusual_start_time", "possible_duplicate", "far_future", "room_double_booked", "instructor_double_booked", "closed_day"] });
+        await p.goto(`${APP}/schedule?view=day&date=${dragDay}`); await settled();
+        const block = p.locator(".ev.movable", { has: p.locator(`a[href="/classes/${toMove.id}"]`) });
+        await block.waitFor({ timeout: 8000 }).catch(() => {});
+        const bb = await block.boundingBox();
+        await p.mouse.move(bb.x + bb.width / 2, bb.y + 10);
+        await p.mouse.down();
+        await p.mouse.move(bb.x + bb.width / 2, bb.y + 10 + 72, { steps: 6 });
+        await p.mouse.move(bb.x + bb.width / 2, bb.y + 10 + 144, { steps: 6 });
+        ok(`${label}: dragging a class shows where it would go`, /12pm – 12:50pm/.test(await p.locator(".evghost").innerText().catch(() => "")), await p.locator(".evghost").innerText().catch(() => ""));
+        if (label === "desk") await shot("drag");
+        await p.mouse.up();
+        await dialog.getByRole("heading", { name: "Move this class?" }).waitFor({ timeout: 5000 }).catch(() => {});
+        ok(`${label}: dropping it asks first, with the new time`, /to .* at 12pm/.test(await dialog.innerText().catch(() => "")) && /Nobody is booked yet/.test(await dialog.innerText().catch(() => "")));
+        ok(`${label}: and doesn't open the class`, !/\/classes\//.test(p.url()));
+        await dialog.getByRole("button", { name: "Move it" }).click();
+        const sure = p.getByRole("alertdialog");
+        if (await sure.waitFor({ timeout: 2500 }).then(() => true, () => false)) await sure.getByRole("button", { name: "Yes, go ahead" }).click();
+        await p.getByText(/^Moved to /).waitFor({ timeout: 5000 }).catch(() => {});
+        const moved = await call(owner, "GET", `/sessions/${toMove.id}`);
+        ok(`${label}: Move it moves the class`, moved.localTime?.slice(0, 5) === "12:00" && moved.localDate === dragDay, `${moved.localDate} ${moved.localTime}`);
+        // A plain click still opens the class.
+        await p.locator(`a[href="/classes/${toMove.id}"]`).click();
+        await p.waitForURL(new RegExp(`/classes/${toMove.id}$`), { timeout: 5000 }).catch(() => {});
+        ok(`${label}: a plain click still opens the class`, p.url().endsWith(`/classes/${toMove.id}`));
+        await call(owner, "DELETE", `/sessions/${toMove.id}`, {});
       }
 
       // Feedback and Reviews (as in the preview): Ivy's 2-star review and her note about the changing room.

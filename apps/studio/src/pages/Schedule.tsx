@@ -7,6 +7,8 @@ import { Avatar, Notice, useToast } from "../components/ui";
 import { TimeGrid, flagText } from "./TimeGrid";
 import { ClassForm } from "../components/ClassForm";
 import { CoverMany } from "../components/CoverMany";
+import { Modal } from "../components/Modal";
+import { useConfirm } from "../components/Confirm";
 
 export interface CalSession {
   id: string; startsAt: string; endsAt: string; localDate: string; localStartTime: string; localEndTime: string;
@@ -53,6 +55,8 @@ export function Schedule() {
   const canEdit = studio?.role === "owner" || studio?.role === "admin";
   const [adding, setAdding] = useState<{ date: string; startTime?: string } | null>(null);
   const [coverMany, setCoverMany] = useState(false);
+  /** A class dragged to a new time, waiting for "Move it". */
+  const [moving, setMoving] = useState<{ s: CalSession; date: string; startTime: string } | null>(null);
   const [reload, setReload] = useState(0);
   const [toast, say] = useToast();
   const nowMin = useNowMin(tz);
@@ -103,6 +107,7 @@ export function Schedule() {
       </div>
       {coverMany && <CoverMany self={canEdit || !userId ? undefined : { userId }} onClose={() => setCoverMany(false)} onDone={(m) => { setCoverMany(false); say(m); setReload((n) => n + 1); }} />}
       {adding && <ClassForm preset={adding} onClose={() => setAdding(null)} onDone={(r) => { setAdding(null); say(r.message); setReload((n) => n + 1); if (r.date !== date) set({ date: r.date }); }} />}
+      {moving && <MoveClass m={moving} onClose={() => setMoving(null)} onDone={(msg) => { setMoving(null); say(msg); setReload((n) => n + 1); }} />}
       {toast}
       <div className="toolbar">
         <div className="datenav">
@@ -140,7 +145,7 @@ export function Schedule() {
             ? phone ? <PhoneMonth cal={shown} date={date} today={today} staffView={staffView} onPick={(d) => set({ date: d })} onDay={(d) => set({ view: "day", date: d })} />
               : <Month cal={shown} date={date} today={today} staffView={staffView} onDay={(d) => set({ view: "day", date: d })} />
             : view === "week" && phone ? <DayList cal={shown} days={Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} today={today} staffView={staffView} />
-            : <TimeGrid days={view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} sessions={shown.sessions} today={today} nowMin={nowMin} staffView={staffView} closedOn={(d) => closedOn(shown, d)} onSlot={canEdit && !phone ? (d, t) => setAdding({ date: d, startTime: t }) : undefined} />}
+            : <TimeGrid days={view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} sessions={shown.sessions} today={today} nowMin={nowMin} staffView={staffView} closedOn={(d) => closedOn(shown, d)} onSlot={canEdit && !phone ? (d, t) => setAdding({ date: d, startTime: t }) : undefined}  onMove={canEdit && !phone ? (s, d, t) => setMoving({ s, date: d, startTime: t }) : undefined} onRefuse={say} />}
         </div>
       )}
     </>
@@ -240,5 +245,35 @@ function PhoneMonth({ cal, date, today, staffView, onPick, onDay }: { cal: Calen
       {list.map((s) => <ClassRow key={s.id} s={s} staffView={staffView} />)}
       {!list.length && <p className="empty">{closed.length ? "The studio is closed this day." : staffView ? "No classes this day." : "You're not teaching this day."}</p>}
     </>
+  );
+}
+
+/**
+ * A class dragged to a new time (as in the preview): asks once, saying who'll be told, then moves
+ * only this class (the rest of a series stays put). The API's own questions (a clash, an
+ * instructor teaching elsewhere) follow if there are any.
+ */
+function MoveClass({ m, onClose, onDone }: { m: { s: CalSession; date: string; startTime: string }; onClose(): void; onDone(msg: string): void }) {
+  const { s, date, startTime } = m;
+  const confirm = useConfirm();
+  const len = Math.max(15, minutesBetween(s.startsAt, s.endsAt));
+  const [h, mm] = startTime.split(":").map(Number) as [number, number];
+  const endMin = h * 60 + mm + len;
+  const endTime = `${String(Math.floor(endMin / 60) % 24).padStart(2, "0")}:${String(endMin % 60).padStart(2, "0")}`;
+  const people = s.booked + (s.waitlistCount ?? 0);
+  const noun = s.isAppointment ? "appointment" : "class";
+  const go = () => void confirm.run(
+    (ack) => api("PATCH", `/sessions/${s.id}`, { changes: { date, startTime, endTime }, scope: "this", notifyClients: true, acknowledge: ack }),
+    () => onDone(`Moved to ${shortDay(date)} at ${clock(startTime)}.${people ? ` ${plural(people, "person", "people")} told about the new time.` : ""}`),
+  );
+  return (
+    <Modal title={`Move this ${noun}?`} onClose={onClose} onSubmit={(e) => { e.preventDefault(); go(); }} footer={<>
+      <button type="button" className="btn ghost" onClick={onClose}>Keep it where it is</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy}>Move it</button>
+    </>}>
+      <p style={{ margin: 0 }}>Move <b>{s.classType.name}</b> from {shortDay(s.localDate)} at {clock(s.localStartTime)} to <b>{shortDay(date)} at {clock(startTime)}</b>?</p>
+      <p className="muted" style={{ margin: 0 }}>{people ? `${plural(people, "person who's booked or waiting", "people who are booked or waiting")} will be told about the new time.` : "Nobody is booked yet."} Only this {noun} moves; any others in its series stay where they are.</p>
+      {confirm.node}
+    </Modal>
   );
 }
