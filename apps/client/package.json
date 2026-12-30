@@ -21,7 +21,7 @@
     "@capacitor/keyboard": "7.0.2",
     "@capacitor/status-bar": "7.0.2",
     "@studio/shared": "workspace:*",
-    "@supabase/supabase-js": "2.120.1",
+    "@supabase/supabase-js": "2.121.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
@@ -31,10 +31,10 @@
     "@capacitor/ios": "7.4.2",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
-    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-react": "6.4.0",
     "jsdom": "31.3.0",
     "typescript": "5.6.3",
-    "vite": "8.4.4",
-    "vitest": "5.1.0"
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   }
 }
