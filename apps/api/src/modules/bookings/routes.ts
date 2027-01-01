@@ -3,7 +3,7 @@ import { and, asc, eq, gte } from "drizzle-orm";
 import { schemas } from "@studio/shared";
 import { z } from "zod";
 import { bookings, classSessions, classTypes } from "../../db/schema.js";
-import { withFlags } from "../../lib/route.js";
+import { inTx, withFlags } from "../../lib/route.js";
 import { parse } from "../../lib/validate.js";
 import * as svc from "./service.js";
 
@@ -35,6 +35,13 @@ export async function bookingRoutes(app: FastifyInstance) {
     return withFlags(app, input.acknowledge, async (tx, flags) => {
       return { refunded: true, ...(await svc.refundBooking(tx, req.auth, id, { method: "credit", reason: input.reason }, flags)) };
     });
+  });
+
+  /** Move a booked client to another spot in the same class (owners and admins). */
+  app.put("/bookings/:id/spot", async (req) => {
+    const { id } = parse(idParam, req.params);
+    const { spot } = parse(schemas.changeSpot, req.body);
+    return inTx(app, (tx) => svc.changeSpot(tx, req.auth, id, spot));
   });
 
   app.put("/bookings/:id/attendance", async (req) => {

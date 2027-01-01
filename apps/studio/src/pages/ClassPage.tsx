@@ -8,7 +8,7 @@ import { Modal } from "../components/Modal";
 import { useConfirm } from "../components/Confirm";
 import { CancelClass, ClassForm, type ExistingClass } from "../components/ClassForm";
 import { ArrangeCover, AskForCover, AssignCover, EndCover } from "../components/Cover";
-import { AddClient, CancelBooking, MoveBooking, RefundBooking, canRefund, loadRules, type Booked, type Rules } from "../components/Bookings";
+import { AddClient, CancelBooking, MoveBooking, RefundBooking, SpotGrid, canRefund, loadRules, useSpots, type Booked, type Rules } from "../components/Bookings";
 
 type Attendance = "unmarked" | "present" | "no_show";
 interface RosterRow extends Booked {
@@ -25,6 +25,7 @@ interface ClassDetail extends ExistingClass {
   className: string; status: string; localDate: string; localTime: string; displayDate: string; startsAt: string; endsAt: string;
   locationName: string; roomName?: string | null; timezone: string; booked: number; notes: string | null;
   instructor: { id: string; name: string } | null; cover: { forInstructor?: { name: string } | null } | null; cancelReason: string | null;
+  spotSelection?: boolean;
   roster?: RosterRow[]; waitlist?: { id: string; clientId: string; firstName: string; lastName: string; status?: string; position?: number }[];
   attendanceWindow?: { opensAt: string; locksAt: string; locked: boolean };
   cancellations?: { summary: { text: string } };
@@ -48,6 +49,7 @@ export function ClassPage() {
   const [openRows, setOpenRows] = useState<Set<string>>(new Set());
   const toggle = (rid: string) => setOpenRows((o) => { const n = new Set(o); if (n.has(rid)) n.delete(rid); else n.add(rid); return n; });
   const [undoFor, setUndoFor] = useState<RosterRow | null>(null);
+  const [spotsReload, setSpotsReload] = useState(0);
   const waiverAct = useConfirm();
   const [toast, say] = useToast();
   const confirm = useConfirm();
@@ -61,6 +63,7 @@ export function ClassPage() {
   useEffect(() => { if (canEdit) loadRules().then(setRules, () => setRules(null)); }, [canEdit]);
   const load = useCallback(() => api<ClassDetail>("GET", `/sessions/${id}`).then((x) => { setC(x); setErr(null); }, (e: ApiError) => setErr(e.status === 404 ? "This class isn't on your schedule." : e.message)), [id]);
   useEffect(() => { void load(); }, [load]);
+  const { spots, cols } = useSpots({ id, spotSelection: c?.spotSelection, roomId: c?.roomId }, spotsReload);
   if (err) return <><Link to="/schedule">← Schedule</Link><Notice kind="error" title="Class not found">{err}</Notice></>;
   if (!c) return <p className="loading">Loading…</p>;
 
@@ -79,7 +82,11 @@ export function ClassPage() {
   const covering = c.instructor && c.cover?.forInstructor ? { name: c.instructor.name, forName: c.cover.forInstructor.name } : undefined;
   const ended = now >= Date.parse(c.endsAt);
   const canBook = canEdit && !cancelled;
-  const doneAct = (msg: string) => { setAct(null); say(msg); void load(); };
+  const doneAct = (msg: string) => { setAct(null); say(msg); void load(); setSpotsReload((n) => n + 1); };
+  const moveSpot = async (r: RosterRow, to: number) => {
+    try { const x = await api<{ spotLabel: string | null }>("PUT", `/bookings/${r.id}/spot`, { spot: to }); say(`${r.firstName} is on ${x.spotLabel ?? "the new spot"} now.`); void load(); setSpotsReload((n) => n + 1); }
+    catch (e) { say((e as ApiError).message); }
+  };
   const removeWaiting = (w: NonNullable<ClassDetail["waitlist"]>[number]) =>
     void wl.run(() => api("DELETE", `/waitlist/${w.id}`), () => { say(`${name(w)} is off the waitlist.`); void load(); });
 
@@ -195,6 +202,7 @@ export function ClassPage() {
                   )}
                   {openRows.has(r.id) && (
                     <PersonDetails r={r} instructor={c.instructor?.name ?? null} youTeach={!!userId && c.instructor?.id === userId} canOpenAccount={canEdit}
+                      freeSpots={canEdit && !ended && !cancelled && spots ? spots.filter((x) => x.status === "free") : undefined} onSpot={(n) => void moveSpot(r, n)}
                       busy={waiverAct.busy}
                       onMarkWaiver={() => void waiverAct.run((ack) => api("POST", `/clients/${r.clientId}/waiver/mark-done`, { acknowledge: ack }), () => { say(`${r.firstName || "Their"} waiver is marked done.`); void load(); })}
                       onUndoWaiver={() => setUndoFor(r)} />
@@ -210,6 +218,13 @@ export function ClassPage() {
               {started && <button type="button" className="btn" disabled={confirm.busy} onClick={() => markRest("no_show")}>Mark everyone not here as no-show</button>}
             </div>
           )}
+        </section>
+      )}
+      {spots && spots.length > 0 && (
+        <section className="card" aria-labelledby="roomT">
+          <header><h2 id="roomT">Room layout</h2><span className="muted">{plural(spots.filter((x) => x.status !== "free").length, "spot")} taken of {spots.length}</span></header>
+          <SpotGrid spots={spots} cols={cols} label="Room layout" />
+          {canEdit && !ended && !cancelled && <span className="hint">To move someone, open their name above and choose another spot.</span>}
         </section>
       )}
       {!!c.waitlist?.length && (
@@ -245,8 +260,9 @@ const sinceText = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { d
  * how they paid, how often they've come, contact details and tags. Owners and admins can open their
  * account from here.
  */
-function PersonDetails({ r, instructor, youTeach, canOpenAccount, busy, onMarkWaiver, onUndoWaiver }: {
+function PersonDetails({ r, instructor, youTeach, canOpenAccount, busy, onMarkWaiver, onUndoWaiver, freeSpots, onSpot }: {
   r: RosterRow; instructor: string | null; youTeach: boolean; canOpenAccount: boolean; busy: boolean; onMarkWaiver(): void; onUndoWaiver(): void;
+  freeSpots?: { spot: number; label: string }[]; onSpot?(spot: number): void;
 }) {
   const who = youTeach ? "you" : instructor?.split(" ")[0] ?? "";
   const w = r.waiver;
@@ -272,7 +288,12 @@ function PersonDetails({ r, instructor, youTeach, canOpenAccount, busy, onMarkWa
           {r.favouriteInstructor && who && <><br /><span className="fav">★</span> {youTeach ? "You're their favourite instructor" : `${who} is their favourite instructor`}</>}
         </dd>
       </>}
-      {r.spotLabel && <><dt>Spot</dt><dd>{r.spotLabel}</dd></>}
+      {r.spotLabel && <><dt>Spot</dt><dd>{freeSpots && freeSpots.length && onSpot
+        ? <select aria-label={`Spot for ${name(r)}`} value="" onChange={(e) => e.target.value && onSpot(Number(e.target.value))} style={{ width: "auto" }}>
+            <option value="">{r.spotLabel} · move to…</option>
+            {freeSpots.map((x) => <option key={x.spot} value={x.spot}>{x.label}</option>)}
+          </select>
+        : r.spotLabel}</dd></>}
       {r.phone !== undefined && <><dt>Phone</dt><dd>{r.phone ? <a href={`tel:${r.phone}`}>{r.phone}</a> : <span className="muted">Not given</span>}</dd></>}
       {r.email !== undefined && <><dt>Email</dt><dd className="wrap">{r.email ? <a href={`mailto:${r.email}`}>{r.email}</a> : <span className="muted">Not given</span>}</dd></>}
       {r.tags && <><dt>Tags</dt><dd>{r.tags.length ? <span className="flags">{r.tags.map((t) => <span key={t.id} className="ctag" style={{ ["--c" as string]: t.color }}>{t.name}</span>)}</span> : <span className="muted">None</span>}</dd></>}

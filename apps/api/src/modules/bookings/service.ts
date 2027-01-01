@@ -11,7 +11,7 @@ import { notify } from "../notifications/outbox.js";
 import { assertMemberWithRole, classpassBooked, confirmedCount, describeSession, getOrg, getSession, heldOfferCount, locationZone, lockSession, type SessionRow } from "../sessions/context.js";
 import { fillOpenSpots } from "../waitlist/engine.js";
 import { applyFee, bookingWindow, feeFor, waivePendingFees, weeklyBookings, windowMessage, windowStatus } from "./rules.js";
-import { pickSpot } from "./spots.js";
+import { pickSpot, spotLabels } from "./spots.js";
 import { requireWaiver } from "../clients/waivers.js";
 import { giveClassCredit, orgZone, packageOptions, returnCredit, useCredit, whyNoPackage, type PackageOption } from "../packages/service.js";
 import type { BookingPayment } from "@studio/shared";
@@ -556,4 +556,24 @@ export async function markAllAttendance(
   for (const b of before) if ((b.attendance === "present") !== (input.attendance === "present")) await loyaltyForAttendance(tx, auth.orgId, b.clientId, b.id, input.attendance === "present", now);
   if (before.some((b) => b.attendance !== input.attendance)) await warnIfPaid(tx, auth, session, flags);
   return { updated: before.length };
+}
+
+/**
+ * Move a booked client to another spot in the same class (owners and admins), e.g. swapping
+ * reformers at the desk. The spot must exist and be free, and the class mustn't have finished.
+ */
+export async function changeSpot(tx: DbOrTx, auth: AuthContext, bookingId: string, spot: number, now = new Date()) {
+  if (!can(auth.role, "manageBookings")) throw forbidden();
+  const [b] = await tx.select().from(bookings).where(and(eq(bookings.id, bookingId), eq(bookings.orgId, auth.orgId)));
+  if (!b) throw notFound("booking");
+  if (b.status !== "confirmed") throw conflict("not_active", "Only active bookings can change spot.");
+  const session = await lockSession(tx, auth.orgId, b.sessionId);
+  if (session.endsAt <= now) throw conflict("class_finished", "This class has finished, so spots can't be changed.");
+  const labels = await spotLabels(tx, session);
+  if (!labels) throw badRequest("no_spots", "This class doesn't have spot selection.");
+  if (b.spot === spot) return { id: b.id, spot, spotLabel: labels[spot - 1] ?? null, changed: false };
+  const picked = await pickSpot(tx, session, spot);
+  await tx.update(bookings).set({ spot: picked }).where(eq(bookings.id, b.id));
+  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "booking.spot_changed", entityType: "booking", entityId: b.id, details: { from: b.spot, to: picked } });
+  return { id: b.id, spot: picked, spotLabel: labels[picked! - 1] ?? null, from: b.spot ? labels[b.spot - 1] ?? null : null, changed: true };
 }
