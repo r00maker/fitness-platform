@@ -64,6 +64,30 @@ describe("spot selection", () => {
     expect((await s.c3.call("POST", "/bookings", { sessionId: c, spot: 9 })).body.error.code).toBe("invalid_spot");
   });
 
+  it("lets owners and admins move someone to another free spot, and no one else", async () => {
+    const { s, foh, mk } = await setup();
+    const c = await mk();
+    const b1 = (await s.c1.call("POST", "/bookings", { sessionId: c, spot: 1 })).body;
+    await s.c2.call("POST", "/bookings", { sessionId: c, spot: 2 });
+    // Staff booking someone in can choose the spot too.
+    const b3 = await s.owner.call("POST", "/bookings", { sessionId: c, clientId: s.c3.id, spot: 4 });
+    expect(b3.status, JSON.stringify(b3.body)).toBe(201);
+    expect(b3.body.spot).toBe(4);
+    const moved = await s.owner.call("PUT", `/bookings/${b1.id}/spot`, { spot: 3 });
+    expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    expect(moved.body).toMatchObject({ spot: 3, spotLabel: "Reformer 3", from: "Reformer 1", changed: true });
+    expect((await s.owner.call("GET", `/sessions/${c}`)).body.roster.find((r: { clientId: string }) => r.clientId === s.c1.id)).toMatchObject({ spot: 3, spotLabel: "Reformer 3" });
+    // A spot someone has, or one that doesn't exist, is refused.
+    expect((await s.owner.call("PUT", `/bookings/${b1.id}/spot`, { spot: 2 })).body.error).toMatchObject({ code: "spot_taken", message: "Reformer 2 has just been taken. Please pick another spot." });
+    expect((await s.owner.call("PUT", `/bookings/${b1.id}/spot`, { spot: 9 })).body.error.code).toBe("invalid_spot");
+    // The same spot changes nothing.
+    expect((await s.owner.call("PUT", `/bookings/${b1.id}/spot`, { spot: 3 })).body).toMatchObject({ spot: 3, changed: false });
+    // Front of House, instructors and clients can't.
+    expect((await foh.call("PUT", `/bookings/${b1.id}/spot`, { spot: 1 })).status).toBe(403);
+    expect((await s.ana.call("PUT", `/bookings/${b1.id}/spot`, { spot: 1 })).status).toBe(403);
+    expect((await s.c1.call("PUT", `/bookings/${b1.id}/spot`, { spot: 1 })).status).toBe(403);
+  });
+
   it("gives waitlisted clients the freed spot", async () => {
     const { s, mk } = await setup();
     const c = await mk({ capacity: 1 });

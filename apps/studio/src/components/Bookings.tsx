@@ -38,7 +38,7 @@ export async function loadRules(): Promise<Rules> {
 /** The class, as the booking screens need it. */
 export interface BookClass {
   id: string; className: string; displayDate: string; localDate: string; localTime: string; startsAt: string; endsAt: string;
-  capacity: number; booked: number; waitlistEnabled: boolean; isAppointment?: boolean;
+  capacity: number; booked: number; waitlistEnabled: boolean; isAppointment?: boolean; spotSelection?: boolean; roomId?: string | null;
   roster?: { clientId: string; status: string }[]; waitlist?: { clientId: string }[];
 }
 /** One person on the class list. */
@@ -54,6 +54,41 @@ interface Client { id: string; firstName: string; lastName: string; email: strin
 interface PkgOption { id: string; name: string; kind: string; creditsLeft: number | null; usable: boolean; reason: string | null; stateLabel?: string }
 interface PkgOptions { packageNeeded: boolean; suggested: string | null; options: PkgOption[]; message?: string }
 
+export interface Spot { spot: number; label: string; status: "free" | "taken" | "yours"; attendee: { name: string } | null }
+/** The room's spots for a class (rooms with named spots), and how many sit side by side. */
+export function useSpots(c: { id: string; spotSelection?: boolean; roomId?: string | null }, reload = 0) {
+  const [spots, setSpots] = useState<Spot[] | null>(null);
+  const [cols, setCols] = useState(4);
+  useEffect(() => {
+    if (!c.spotSelection) { setSpots(null); return; }
+    api<{ spots: Spot[] | null }>("GET", `/sessions/${c.id}/attendees`).then((r) => setSpots(r.spots), () => setSpots(null));
+    if (c.roomId) api<{ id: string; spotColumns?: number | null }[]>("GET", "/rooms").then((rs) => setCols(rs.find((r) => r.id === c.roomId)?.spotColumns ?? 4), () => {});
+  }, [c.id, c.spotSelection, c.roomId, reload]);
+  return { spots, cols };
+}
+
+/** The room as a grid of spots (as in the preview's "Choose a spot"): free ones can be picked. */
+export function SpotGrid({ spots, cols, selected, onSelect, label }: { spots: Spot[]; cols: number; selected?: number | null; onSelect?(spot: number): void; label: string }) {
+  return (
+    <div className="spotgrid" role="group" aria-label={label} style={{ ["--cols" as string]: Math.min(cols, spots.length) }}>
+      {spots.map((x) => {
+        const free = x.status === "free";
+        const on = selected === x.spot;
+        return onSelect ? (
+          <button key={x.spot} type="button" className={`spot ${free ? "free" : "taken"} ${on ? "on" : ""}`} disabled={!free} aria-pressed={on} onClick={() => onSelect(x.spot)}
+            aria-label={free ? x.label : `${x.label}, taken${x.attendee ? ` by ${x.attendee.name}` : ""}`}>
+            <b>{x.label}</b><span>{free ? (on ? "Chosen" : "Free") : x.attendee?.name ?? "Taken"}</span>
+          </button>
+        ) : (
+          <div key={x.spot} className={`spot ${free ? "free" : "taken"}`} aria-label={`${x.label}: ${free ? "free" : x.attendee?.name ?? "taken"}`}>
+            <b>{x.label}</b><span>{free ? "Free" : x.attendee?.name ?? "Taken"}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** "Add a client to Reformer Flow": find them, see how it'll be paid for, book them in. */
 export function AddClient({ c, rules, onClose, onDone }: { c: BookClass; rules: Rules | null; onClose(): void; onDone(msg: string): void }) {
   const [q, setQ] = useState("");
@@ -64,6 +99,9 @@ export function AddClient({ c, rules, onClose, onDone }: { c: BookClass; rules: 
   const [comp, setComp] = useState(false);
   const [notify, setNotify] = useState(true);
   const [mode, setMode] = useState<"automatic" | "ask_first">("automatic");
+  /** Rooms with named spots: the spot to give them (null = the next free one). */
+  const [spot, setSpot] = useState<number | null>(null);
+  const { spots, cols } = useSpots(c);
   const confirm = useConfirm();
   const full = c.booked >= c.capacity;
   const toWaitlist = full && c.waitlistEnabled;
@@ -99,8 +137,8 @@ export function AddClient({ c, rules, onClose, onDone }: { c: BookClass; rules: 
       return;
     }
     void confirm.run(
-      (ack) => api("POST", "/bookings", { sessionId: c.id, clientId: who.id, ...(comp ? { complimentary: true } : chosen ? { clientPackageId: chosen.id } : {}), notifyClient: notify, acknowledge: ack }),
-      () => onDone(`${name} is booked in${comp ? " (complimentary)" : chosen ? ` with their ${chosen.name}` : " (pay at studio)"}.${notify ? " They've been sent a confirmation." : ""}`),
+      (ack) => api("POST", "/bookings", { sessionId: c.id, clientId: who.id, ...(comp ? { complimentary: true } : chosen ? { clientPackageId: chosen.id } : {}), ...(spot ? { spot } : {}), notifyClient: notify, acknowledge: ack }),
+      () => onDone(`${name} is booked in${comp ? " (complimentary)" : chosen ? ` with their ${chosen.name}` : " (pay at studio)"}${spot && spots ? `, on ${spots.find((x) => x.spot === spot)?.label}` : ""}.${notify ? " They've been sent a confirmation." : ""}`),
     );
   };
   const shown = (found ?? []).filter((x) => !taken.has(x.id)).slice(0, 8);
@@ -150,6 +188,11 @@ export function AddClient({ c, rules, onClose, onDone }: { c: BookClass; rules: 
           ) : (
             <Notice kind="warn" title="No package for this class">{opts.message ?? `${first} doesn't have a package that covers this class.`} You can still book them in as “Pay at studio”, tick Complimentary, or sell them a package first.</Notice>
           ))}
+          {spots && spots.some((x) => x.status === "free") && (
+            <div className="fld"><span>Spot <span className="hint" style={{ fontWeight: 400 }}>{spot ? "" : "Left as is, they get the next free spot."}</span></span>
+              <SpotGrid spots={spots} cols={cols} selected={spot} onSelect={(n) => setSpot(spot === n ? null : n)} label="Choose a spot" />
+            </div>
+          )}
           <label className="check"><input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} /> Send {first} a confirmation by email and push</label>
         </>
       )}

@@ -1009,3 +1009,16 @@ body:has(.askbtn) .main { padding-bottom: 72px; }
 .ev.pickedon > a { box-shadow: inset 0 0 0 2px var(--accent); }
 .ev.pickedon > a::after, .crow.pickedon::after { content: "✓"; position: absolute; right: 4px; bottom: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--accent-fg); font-size: 10px; font-weight: 700; display: grid; place-items: center; }
 .crow.pickedon { position: relative; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Rooms with named spots: choosing a spot and the room layout (as in the preview) */
+.spotgrid { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 6px; }
+.spot { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); text-align: left; font-size: 12.5px; color: var(--fg); min-width: 0; }
+.spot b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spot span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spot.taken { background: var(--sunk); }
+.spot.taken span { color: var(--fg); }
+button.spot.free:hover { border-color: var(--accent); }
+button.spot.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+button.spot.on span { color: var(--accent); font-weight: 600; }
+button.spot:disabled { cursor: not-allowed; opacity: .75; }
+@media (max-width: 520px) { .spotgrid { grid-template-columns: repeat(min(var(--cols, 4), 3), minmax(0, 1fr)); } }

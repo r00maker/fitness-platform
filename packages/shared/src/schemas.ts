@@ -609,6 +609,8 @@ export const refundBooking = z.object({
   acknowledge,
 });
 export const markAttendance = z.object({ attendance: z.enum(ATTENDANCE), acknowledge });
+/** Staff move a booked client to another spot in the same class (rooms with named spots). */
+export const changeSpot = z.object({ spot: z.number().int().min(1).max(500) });
 export const createClientTag = z.object({
   name: z.string().trim().min(1, "Give the tag a name.").max(40),
   color: hexColor.optional(),

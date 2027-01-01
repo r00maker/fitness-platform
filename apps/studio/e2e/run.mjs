@@ -1773,6 +1773,52 @@ try {
         await p.getByText(/^Cancelled 2 classes\./).waitFor({ timeout: 8000 }).catch(() => {});
         const sts = await Promise.all([m1, m2].map(async (x) => (await call(owner, "GET", `/sessions/${x.id}`)).status));
         ok(`${label}: and cancels the picked ones together`, sts.every((x) => x === "cancelled"), sts.join(","));
+
+        // Rooms with named spots: choose a spot when booking someone in, see the room, move someone.
+        await call(owner, "PATCH", "/settings", { spotBookingEnabled: true });
+        const spotRoom = await call(owner, "POST", "/rooms", { locationId: loc.id, name: `Reformer room ${label}`, spotLabels: ["Reformer 1", "Reformer 2", "Reformer 3", "Reformer 4"], spotColumns: 2 });
+        const spotClass = await call(owner, "POST", "/sessions", { classTypeId: type.id, locationId: loc.id, roomId: spotRoom.id, instructorId: ana.id, capacity: 4, durationMinutes: 50, date: plusDays(D, 10), startTime: "07:30", acknowledge: ["unusual_start_time", "possible_duplicate", "far_future", "room_double_booked", "instructor_double_booked", "closed_day"] });
+        const book1 = (ack) => call(owner, "POST", "/bookings", { sessionId: spotClass.id, clientId: extra.Leo.id, spot: 1, complimentary: true, notifyClient: false, acknowledge: ack });
+        let leoIn = await book1([]);
+        if (leoIn.error?.flags) leoIn = await book1(leoIn.error.flags.map((f) => f.code));
+        ok(`${label}: setup: Leo is on Reformer 1`, leoIn.spot === 1, JSON.stringify(leoIn).slice(0, 200));
+        const skyTok = await signIn(`sky.${label}@client.test`);
+        await call(skyTok, "POST", "/join", { firstName: "Sky", lastName: label === "desk" ? "Desk" : "Phone", phone: "+6591234599" });
+        const sky = (await call(owner, "GET", "/clients")).find((x) => x.email === `sky.${label}@client.test`);
+        await call(owner, "POST", `/clients/${sky.id}/waiver/mark-done`, { acknowledge: ["confirm_waiver_complete"] });
+        const skyName = `Sky ${label === "desk" ? "Desk" : "Phone"}`;
+        try {
+          await p.goto(`${APP}/classes/${spotClass.id}`);
+          const layout = p.getByRole("group", { name: "Room layout" });
+          await layout.waitFor({ timeout: 8000 }).catch(() => {});
+          ok(`${label}: the class page shows the room, with who's on which spot`, /Reformer 1\s*Leo Ng/.test(await layout.innerText().catch(() => "")) && (await layout.locator(".spot.free").count()) === 3, await layout.innerText().catch(() => ""));
+          await p.getByRole("button", { name: "+ Add client" }).click();
+          await dialog.getByLabel("Find a client").fill("Sky");
+          await dialog.locator(".pickrow", { hasText: skyName }).click();
+          const choose = dialog.getByRole("group", { name: "Choose a spot" });
+          await choose.waitFor({ timeout: 8000 }).catch(() => {});
+          ok(`${label}: booking someone in offers the free spots (taken ones can't be chosen)`, await choose.getByRole("button", { name: /^Reformer 1, taken/ }).isDisabled() && (await choose.getByRole("button", { name: "Reformer 3", exact: true }).isEnabled()));
+          await choose.getByRole("button", { name: "Reformer 3", exact: true }).click();
+          // Sky has no package yet (the studio asks for one), so this one's on the house.
+          await dialog.getByRole("checkbox", { name: /Complimentary/ }).check();
+          if (label === "desk") await shot("spot-choose");
+          await dialog.getByRole("button", { name: "Book in" }).click();
+          for (let i = 0; i < 2; i++) { const sure = dialog.getByRole("alertdialog"); if (!(await sure.waitFor({ timeout: 2500 }).then(() => true, () => false))) break; await sure.getByRole("button", { name: "Yes, go ahead" }).click(); }
+          await p.getByText(new RegExp(`${skyName} is booked in.*on Reformer 3`)).waitFor({ timeout: 8000 }).catch(() => {});
+          const skyRow = async () => (await call(owner, "GET", `/sessions/${spotClass.id}`)).roster.find((r) => r.clientId === sky.id);
+          ok(`${label}: they're booked on the spot chosen`, (await skyRow())?.spotLabel === "Reformer 3", JSON.stringify(await skyRow() ?? {}).slice(0, 160));
+          await p.locator(".person", { hasText: skyName }).getByRole("button", { name: new RegExp(`^${skyName}`) }).click();
+          await p.getByLabel(`Spot for ${skyName}`).selectOption({ label: "Reformer 2" });
+          await p.getByText(`Sky is on Reformer 2 now.`).waitFor({ timeout: 8000 }).catch(() => {});
+          ok(`${label}: owners can move someone to another free spot`, (await skyRow())?.spotLabel === "Reformer 2" && /Reformer 2\s*Sky/.test(await layout.innerText().catch(() => "")));
+          if (label === "desk") await shot("room-layout");
+          ok(`${label}: the room layout fits`, await noHScroll());
+        } finally {
+          // Tidy up, so later checks (and the phone run) don't meet this room.
+          { const first = await call(owner, "DELETE", `/sessions/${spotClass.id}`, { reason: "Test", refund: "credit", notifyClients: false }); if (first.error?.flags) await call(owner, "DELETE", `/sessions/${spotClass.id}`, { reason: "Test", refund: "credit", notifyClients: false, acknowledge: first.error.flags.map((f) => f.code) }); }
+          { const first = await call(owner, "POST", `/rooms/${spotRoom.id}/remove`, {}); if (first?.error?.flags) await call(owner, "POST", `/rooms/${spotRoom.id}/remove`, { acknowledge: first.error.flags.map((f) => f.code) }); }
+          await call(owner, "PATCH", "/settings", { spotBookingEnabled: false });
+        }
       }
 
       // Feedback and Reviews (as in the preview): Ivy's 2-star review and her note about the changing room.
