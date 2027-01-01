@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { clock, dayNum, dowShort, minutesBetween, plural, shortDay } from "../lib/format";
 import { Avatar } from "../components/ui";
-import type { CalSession } from "./Schedule";
+import { PickContext, type CalSession } from "./Schedule";
 
 /** The hour-by-hour calendar, as in the preview: a column per day, each class placed at its time and
  *  as tall as it is long. Classes at the same time sit side by side. A class's full name always
@@ -189,6 +189,8 @@ export function TimeGrid({ days, sessions, today, nowMin, staffView, closedOn, o
 
 function Block({ e, first, single, past, staffView, onGrab }: { e: Placed; first: number; single: boolean; past: boolean; staffView: boolean; onGrab?: (ev: React.PointerEvent<HTMLDivElement>) => void }) {
   const { s } = e;
+  const pick = useContext(PickContext);
+  const canPick = !!pick && s.status !== "cancelled";
   const top = (e.start - first * 60) * (HOUR / 60);
   const height = Math.max(24, (e.end - e.start) * (HOUR / 60));
   const cx = s.status === "cancelled";
@@ -217,9 +219,9 @@ function Block({ e, first, single, past, staffView, onGrab }: { e: Placed; first
       : <><span className="et">{clock(s.localStartTime)}</span><span className="en">{s.classType.name}</span><span className="em">{meta}</span></>;
   const h = `${height}px`;
   return (
-    <div className={`ev ${past ? "past" : ""} ${cx ? "cx" : ""} ${s.isAppointment ? "appt" : ""} ${single && tight ? "tight" : ""} ${onGrab ? "movable" : ""}`} data-h={h} onPointerDown={onGrab}
+    <div className={`ev ${past ? "past" : ""} ${cx ? "cx" : ""} ${s.isAppointment ? "appt" : ""} ${single && tight ? "tight" : ""} ${onGrab ? "movable" : ""} ${canPick && pick!.picked.has(s.id) ? "pickedon" : ""}`} data-h={h} onPointerDown={onGrab}
       style={{ top, height: h, left: `${(e.lane / e.lanes) * 100}%`, width: `${100 / e.lanes}%`, ["--t" as string]: s.color }}>
-      <Link to={`/classes/${s.id}`} draggable={false} onDragStart={(ev) => ev.preventDefault()} aria-label={`${s.classType.name}, ${shortDay(s.localDate)} ${clock(s.localStartTime)}${cx ? ", cancelled" : ""}${flags.length ? `. ${flags.join(", ")}` : ""}`}>
+      <Link to={`/classes/${s.id}`} draggable={false} onDragStart={(ev) => ev.preventDefault()} aria-pressed={canPick ? pick!.picked.has(s.id) : undefined} onClick={canPick ? (ev) => { ev.preventDefault(); pick!.toggle(s); } : undefined} aria-label={`${s.classType.name}, ${shortDay(s.localDate)} ${clock(s.localStartTime)}${cx ? ", cancelled" : ""}${flags.length ? `. ${flags.join(", ")}` : ""}`}>
         {inner}
         {flags.length > 0 && <span className={`flag ${onlyNoInstructor ? "info" : ""}`} title={flags.join(", ")} aria-hidden="true">{onlyNoInstructor ? "i" : "!"}</span>}
       </Link>
