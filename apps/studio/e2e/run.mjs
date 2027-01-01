@@ -194,11 +194,13 @@ try {
       await p.getByRole("group", { name: "View" }).getByRole("button", { name: "Day" }).click();
       await p.getByRole("button", { name: "Today" }).click();
       await settled();
-      // Wait for today's classes to be drawn (the day view redraws once today's data arrives).
-      await p.waitForFunction(() => document.querySelectorAll(".wgrid.single .ev").length >= 1 && document.querySelector(".canvas")?.getAttribute("aria-busy") !== "true", null, { timeout: 30000 }).catch(() => {});
+      // Today's classes, whatever the hour (late in the evening there may be none left): the day
+      // view shows exactly the ones the API has for today, once they're drawn.
+      const todays = (await call(owner, "GET", `/calendar?view=day&date=${today}`)).sessions.filter((x) => x.localDate === today && x.status !== "cancelled").length;
+      await p.waitForFunction((n) => document.querySelectorAll(".wgrid.single .ev").length === n && document.querySelector(".canvas")?.getAttribute("aria-busy") !== "true", todays, { timeout: 30000 }).catch(() => {});
       { const evs = await p.locator(".wgrid.single .ev").count(), lines = await p.locator(".nowline").count();
-        ok(`${label}: day view hour by hour, today's classes in it`, evs >= 1 && lines <= 1, `${evs} classes, ${lines} now lines`); }
-      ok(`${label}: day view shows how full each class is`, /\d+\/\d+/.test(await p.locator(".wgrid.single .ev .evr").first().innerText()));
+        ok(`${label}: day view hour by hour, today's classes in it`, evs === todays && lines <= 1, `${evs} classes shown, ${todays} today, ${lines} now lines`); }
+      if (todays) ok(`${label}: day view shows how full each class is`, /\d+\/\d+/.test(await p.locator(".wgrid.single .ev .evr").first().innerText()));
       ok(`${label}: day view fits`, await noHScroll());
       await shot("day");
 
@@ -1008,9 +1010,12 @@ try {
       ok(`${label}: Export CSV downloads the period`, /^pay-\d{4}-\d{2}-\d{2}\.csv$/.test(download?.suggestedFilename() ?? ""), download?.suggestedFilename());
       if (label === "desk") {
         await p.getByRole("button", { name: "Mark as paid" }).click();
-        // The period isn't over yet, so it asks first (on the page).
-        await p.getByRole("alertdialog").waitFor({ timeout: 5000 }).catch(() => {});
-        ok(`${label}: marking a period that isn't over as paid asks first`, /hasn't finished yet/.test(await p.getByRole("alertdialog").innerText().catch(() => "")));
+        // A period that isn't over yet asks first (on the page). On the first day of a period the
+        // page shows the one that just ended, which doesn't need asking.
+        if (yesterday >= nowPeriod.start) {
+          await p.getByRole("alertdialog").waitFor({ timeout: 5000 }).catch(() => {});
+          ok(`${label}: marking a period that isn't over as paid asks first`, /hasn't finished yet/.test(await p.getByRole("alertdialog").innerText().catch(() => "")));
+        }
         await p.getByRole("alertdialog").getByRole("button", { name: "Yes, go ahead" }).click().catch(() => {});
         await p.getByText(/^Paid /).first().waitFor({ timeout: 8000 }).catch(() => {});
       }
@@ -1696,6 +1701,33 @@ try {
         await p.waitForURL(new RegExp(`/classes/${toMove.id}$`), { timeout: 5000 }).catch(() => {});
         ok(`${label}: a plain click still opens the class`, p.url().endsWith(`/classes/${toMove.id}`));
         await call(owner, "DELETE", `/sessions/${toMove.id}`, {});
+
+        // + New appointment (as in the preview): a private session with the client booked in.
+        const apptType = await call(owner, "POST", "/class-types", { name: "Private Reformer", color: "#6D28D9", kind: "appointment", defaultDurationMinutes: 55 });
+        await p.goto(`${APP}/schedule?view=week&date=${dragDay}`); await settled();
+        await p.getByRole("button", { name: "+ New appointment" }).click();
+        await dialog.getByRole("heading", { name: "New appointment" }).waitFor();
+        await dialog.getByLabel("Appointment type").waitFor();
+        ok(`${label}: a new appointment has the appointment's type, 1 spot and its usual length, with no waitlist or ClassPass`,
+          (await dialog.getByLabel("Appointment type").inputValue()) === apptType.id && (await dialog.getByLabel("Spots", { exact: true }).inputValue()) === "1" && /55 min/.test(await dialog.getByLabel("Length").locator("option:checked").innerText()) && (await dialog.getByText("Allow waitlist").count()) === 0 && (await dialog.getByText("Take ClassPass bookings").count()) === 0);
+        await dialog.getByLabel("Date", { exact: true }).fill(dragDay);
+        await dialog.getByLabel("Start time, hour").selectOption("15");
+        await dialog.getByLabel("Find a client").fill("Leo");
+        await dialog.getByRole("option", { name: /Leo Ng/ }).click();
+        ok(`${label}: the client is chosen, and the search makes way (1 spot)`, (await dialog.getByRole("button", { name: "Remove Leo Ng" }).count()) === 1 && (await dialog.getByLabel("Find a client").count()) === 0);
+        if (label === "desk") await shot("appointment");
+        await dialog.getByRole("button", { name: "Create appointment" }).click();
+        // Leo has no package for appointments: the API asks once ("Book anyway? Pay at studio").
+        const askPkg = dialog.getByRole("alertdialog");
+        await askPkg.waitFor({ timeout: 8000 }).catch(() => {});
+        ok(`${label}: it asks first when the client has no package for it`, /doesn't have a package that covers Private Reformer/.test(await askPkg.innerText().catch(() => "")), await askPkg.innerText().catch(() => ""));
+        try { await askPkg.getByRole("button", { name: "Yes, go ahead" }).click({ timeout: 8000 }); }
+        catch (e) { await shot("appointment-ask"); throw e; }
+        await p.getByText(/Appointment created\. Leo is booked in\./).waitFor({ timeout: 8000 }).catch(() => {});
+        const made = (await calOn(dragDay)).find((x) => x.localDate === dragDay && x.classType.id === apptType.id);
+        ok(`${label}: it's on the schedule as an appointment, with Leo booked in`, !!made && made.isAppointment === true && made.booked === 1 && made.localStartTime.startsWith("15:00"), JSON.stringify(made ?? {}).slice(0, 200));
+        if (made) await call(owner, "DELETE", `/sessions/${made.id}`, { reason: "Test", refund: "credit" });
+        await call(owner, "DELETE", `/class-types/${apptType.id}`, {});
       }
 
       // Feedback and Reviews (as in the preview): Ivy's 2-star review and her note about the changing room.

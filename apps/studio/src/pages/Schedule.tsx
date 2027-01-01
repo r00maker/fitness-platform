@@ -53,7 +53,7 @@ export function Schedule() {
   const [err, setErr] = useState<string | null>(null);
   const phone = usePhone();
   const canEdit = studio?.role === "owner" || studio?.role === "admin";
-  const [adding, setAdding] = useState<{ date: string; startTime?: string } | null>(null);
+  const [adding, setAdding] = useState<{ date: string; startTime?: string; appointment?: boolean } | null>(null);
   const [coverMany, setCoverMany] = useState(false);
   /** A class dragged to a new time, waiting for "Move it". */
   const [moving, setMoving] = useState<{ s: CalSession; date: string; startTime: string } | null>(null);
@@ -102,6 +102,7 @@ export function Schedule() {
       <div className="pagehead"><h1>{staffView ? "Schedule" : "My schedule"}</h1>
         <div className="row">
           {(canEdit || role === "instructor") && <button type="button" className="btn" onClick={() => setCoverMany(true)}>{canEdit ? "Cover several classes" : "Ask for cover on several classes"}</button>}
+          {canEdit && <button type="button" className="btn" onClick={() => setAdding({ date, appointment: true })}>+ New appointment</button>}
           {canEdit && <button type="button" className="btn primary" onClick={() => setAdding({ date })}>+ New class</button>}
         </div>
       </div>

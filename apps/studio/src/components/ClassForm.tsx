@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import { addDays, clock, longDay, parseDate, plural, shortDay, weekStart, weekday } from "../lib/format";
 import { Modal } from "./Modal";
@@ -69,7 +70,7 @@ export function TimePick({ id, label, value, onChange }: { id: string; label: st
 }
 
 export function ClassForm({ existing, preset, onClose, onDone }: {
-  existing?: ExistingClass; preset?: { date: string; startTime?: string }; onClose(): void; onDone(r: { date: string; count: number; message: string }): void;
+  existing?: ExistingClass; preset?: { date: string; startTime?: string; appointment?: boolean }; onClose(): void; onDone(r: { date: string; count: number; message: string }): void;
 }) {
   const [types, setTypes] = useState<Type[] | null>(null);
   const [locs, setLocs] = useState<Loc[]>([]);
@@ -101,7 +102,17 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
   const [scope, setScope] = useState<"this" | "following" | "all">("this");
   /** When the instructor changes: one-off cover for the usual instructor, or a new instructor. */
   const [kind, setKind] = useState<"cover" | "new">("cover");
-  const appt = existing?.isAppointment ?? false;
+  const appt = existing?.isAppointment ?? !!preset?.appointment;
+  /** New appointments: the clients booked in as it's created (as in the preview). */
+  const [clients, setClients] = useState<{ id: string; name: string }[]>([]);
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<{ id: string; firstName: string; lastName: string; email: string | null }[]>([]);
+  useEffect(() => {
+    if (!appt || existing || q.trim().length < 2) { setFound([]); return; }
+    let live = true;
+    const t = setTimeout(() => { api<{ id: string; firstName: string; lastName: string; email: string | null }[]>("GET", `/clients?${new URLSearchParams({ q: q.trim() })}`).then((r) => live && setFound(r.slice(0, 6)), () => live && setFound([])); }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [q, appt, existing]);
 
   const applyTemplate = (t: Template | undefined) => {
     if (!t) return;
@@ -118,7 +129,13 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
       existing ? Promise.resolve([] as Template[]) : api<Template[]>("GET", "/templates").catch(() => [] as Template[]),
     ]).then(([t, l, r, p, tp]) => {
       setTypes(t); setLocs(l); setRooms(r); setPeople(p.filter((x) => x.role !== "front_desk")); setTemplates(tp);
-      if (!existing) {
+      if (!existing && appt) {
+        // A private session: one spot, the type's usual length, no template.
+        const a = t.find((x) => x.kind === "appointment");
+        setTypeId(a?.id ?? ""); setLen(a?.defaultDurationMinutes ?? 55); setCap("1"); setWl(false);
+        const r0 = r.find((x) => x.locationId === l[0]?.id);
+        setPlace(r0 ? `room:${r0.id}` : l[0] ? `loc:${l[0].id}` : "");
+      } else if (!existing) {
         const classTypes = t.filter((x) => x.kind === "class");
         // Start from the first template when there is one, as the preview does.
         const first = tp.find((x) => classTypes.some((c) => c.id === x.classTypeId));
@@ -153,7 +170,8 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
   const lengths = [...new Set([...LENGTHS, len, ...(types?.find((t) => t.id === typeId)?.defaultDurationMinutes ? [types.find((t) => t.id === typeId)!.defaultDurationMinutes!] : [])])].sort((a, b) => a - b);
 
   const problems: string[] = [];
-  if (!typeId) problems.push("Choose the class.");
+  if (!typeId) problems.push(appt ? "Choose the appointment type." : "Choose the class.");
+  if (appt && !existing && clients.length > capN) problems.push(`There ${capN === 1 ? "is 1 spot" : `are ${capN} spots`} but ${plural(clients.length, "client")} chosen.`);
   if (!date) problems.push("Choose the date.");
   if (!locationId) problems.push("Choose where it's held.");
   if (capN < 1) problems.push("It needs at least 1 spot.");
@@ -172,14 +190,15 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
       ...(appt ? {} : { waitlistEnabled: wl, classpassEnabled: cpOn, classpassSpots: cpOn ? Number(cpSpots) : null, autoCancel: ac }),
     };
     if (!existing) {
-      const base = { ...(template ? { templateId: template.id } : {}), ...common, startTime: start, durationMinutes: len };
+      const base = { ...(template && !appt ? { templateId: template.id } : {}), ...common, startTime: start, durationMinutes: len, ...(appt ? { waitlistEnabled: false, clientIds: clients.map((c) => c.id) } : {}) };
       const body = repeating
         ? { ...base, daysOfWeek: repDays, everyNWeeks: every, startDate: date, ...(end === "count" ? { occurrences: count } : end === "until" ? { endDate: until } : {}) }
         : { ...base, date };
       void confirm.run((ack) => api(repeating ? "POST" : "POST", repeating ? "/series" : "/sessions", { ...body, acknowledge: ack }), () => {
         const n = repeating ? dates.length : 1;
         const who = people.find((p) => p.id === instr);
-        onDone({ date: repeating ? dates[0] ?? date : date, count: n, message: `${repeating ? `${plural(n, "class", "classes")} created` : "Class created"}.${who ? ` ${who.firstName} has been told.` : ""}` });
+        const booked = appt && clients.length ? ` ${clients.map((c) => c.name.split(" ")[0]).join(" and ")} ${clients.length === 1 ? "is" : "are"} booked in.` : "";
+        onDone({ date: repeating ? dates[0] ?? date : date, count: n, message: `${repeating ? `${plural(n, noun, appt ? "appointments" : "classes")} created` : appt ? "Appointment created" : "Class created"}.${booked}${who ? ` ${who.firstName} has been told.` : ""}` });
       });
       return;
     }
@@ -206,13 +225,16 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
   return (
     <Modal title={title} onClose={onClose} onSubmit={save} wide footer={<>
       <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
-      <button type="submit" className="btn primary" disabled={confirm.busy || !types}>{existing ? "Save changes" : repeating ? `Create ${plural(dates.length, "class", "classes")}` : `Create ${noun}`}</button>
+      <button type="submit" className="btn primary" disabled={confirm.busy || !types}>{existing ? "Save changes" : repeating ? `Create ${plural(dates.length, noun, appt ? "appointments" : "classes")}` : `Create ${noun}`}</button>
     </>}>
       {loadErr && <div className="notice error" role="alert">{loadErr}</div>}
       {!types && !loadErr && <p className="loading">Loading…</p>}
       {types && (
         <div className="form">
-          {!existing && templates.length > 0 && (
+          {appt && !existing && !kindTypes.length && (
+            <div className="notice warn full" role="status"><b>No appointment types yet</b><span>Add one under <Link to="/class-types">Setup, Class types</Link> (for example “Private Reformer”), then book it here.</span></div>
+          )}
+          {!existing && !appt && templates.length > 0 && (
             <label className="fld full">Template
               <select aria-label="Template" value={tpl} onChange={(e) => { setTpl(e.target.value); applyTemplate(templates.find((t) => t.id === e.target.value)); }}>
                 {templates.filter((t) => kindTypes.some((k) => k.id === t.classTypeId)).map((t) => <option key={t.id} value={t.id}>{t.name} – {lengthText(t.durationMinutes)}</option>)}
@@ -225,6 +247,27 @@ export function ClassForm({ existing, preset, onClose, onDone }: {
               {kindTypes.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </label>
+          {appt && !existing && (
+            <div className="fld full" role="group" aria-label="Clients">
+              <span>Clients <span className="hint" style={{ fontWeight: 400 }}>Booked in as it's created. They need a package that covers it, and they're told.</span></span>
+              {clients.length > 0 && (
+                <span className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+                  {clients.map((c) => <span key={c.id} className="pchip">{c.name}<button type="button" className="tagx" aria-label={`Remove ${c.name}`} onClick={() => setClients(clients.filter((x) => x.id !== c.id))}>×</button></span>)}
+                </span>
+              )}
+              {clients.length < Math.max(1, capN) && <input type="search" aria-label="Find a client" placeholder="Find a client by name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} />}
+              {found.filter((f) => !clients.some((c) => c.id === f.id)).length > 0 && (
+                <div className="cpick" role="listbox" aria-label="Matching clients">
+                  {found.filter((f) => !clients.some((c) => c.id === f.id)).map((f) => (
+                    <button key={f.id} type="button" role="option" aria-selected={false} className="listrow" onClick={() => { setClients([...clients, { id: f.id, name: `${f.firstName} ${f.lastName}`.trim() }]); setQ(""); setFound([]); }}>
+                      <b>{`${f.firstName} ${f.lastName}`.trim()}</b>{f.email && <span className="muted"> · {f.email}</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {q.trim().length >= 2 && !found.length && <span className="hint">No client by that name.</span>}
+            </div>
+          )}
           <label className="fld full">Date
             <input aria-label="Date" type="date" value={date} required disabled={!!existing && scope !== "this"} onChange={(e) => { setDate(e.target.value); if (every && e.target.value) setDays([iso(e.target.value)]); }} />
             {existing && scope !== "this" && <span className="hint">Each class keeps its own date. To move the day of a repeating class, change them one at a time.</span>}
