@@ -26,7 +26,7 @@ interface ClassDetail extends ExistingClass {
   locationName: string; roomName?: string | null; timezone: string; booked: number; notes: string | null;
   instructor: { id: string; name: string } | null; cover: { forInstructor?: { name: string } | null } | null; cancelReason: string | null;
   spotSelection?: boolean;
-  roster?: RosterRow[]; waitlist?: { id: string; clientId: string; firstName: string; lastName: string; status?: string; position?: number }[];
+  roster?: RosterRow[]; waitlist?: { id: string; clientId: string; firstName: string; lastName: string; status?: string; position?: number; mode?: string; offerExpiresAt?: string | null }[];
   attendanceWindow?: { opensAt: string; locksAt: string; locked: boolean };
   cancellations?: { summary: { text: string } };
   coverRequest?: { id: string; status: string; requestedBy: string } | null;
@@ -87,6 +87,16 @@ export function ClassPage() {
     try { const x = await api<{ spotLabel: string | null }>("PUT", `/bookings/${r.id}/spot`, { spot: to }); say(`${r.firstName} is on ${x.spotLabel ?? "the new spot"} now.`); void load(); setSpotsReload((n) => n + 1); }
     catch (e) { say((e as ApiError).message); }
   };
+  // The waitlist by hand (owners and admins): book someone in now, or hold a free spot for them.
+  const bookWaiting = (w: NonNullable<ClassDetail["waitlist"]>[number]) => {
+    let out: { addedSpot?: boolean } = {};
+    void wl.run(async (ack) => { out = await api("POST", `/waitlist/${w.id}/book`, { acknowledge: ack }); }, () => { say(`${name(w)} is booked in${out.addedSpot ? ", with a spot added for them" : ""}. They've been told.`); void load(); setSpotsReload((n) => n + 1); });
+  };
+  const holdFor = (w: NonNullable<ClassDetail["waitlist"]>[number]) => {
+    let out: { holdMinutes?: number } = {};
+    void wl.run(async (ack) => { out = await api("POST", `/waitlist/${w.id}/offer`, { acknowledge: ack }); }, () => { say(`A spot is held for ${w.firstName} for ${plural(out.holdMinutes ?? 0, "minute")}. They've been asked to confirm.`); void load(); });
+  };
+  const openSpots = c ? c.capacity - c.booked - (c.waitlist ?? []).filter((x) => x.status === "offered").length : 0;
   const removeWaiting = (w: NonNullable<ClassDetail["waitlist"]>[number]) =>
     void wl.run(() => api("DELETE", `/waitlist/${w.id}`), () => { say(`${name(w)} is off the waitlist.`); void load(); });
 
@@ -233,7 +243,18 @@ export function ClassPage() {
           {wl.node}
           <ol className="plain people">{c.waitlist.map((w, i) => (
             <li key={w.id} className="person">
-              <div className="who"><span className="pos" aria-hidden="true">{i + 1}</span><Avatar name={name(w)} /><div style={{ minWidth: 0 }}><b>{name(w)}</b>{w.status === "offered" && <span className="flags"><span className="tag ok">Spot held for them</span></span>}</div></div>
+              <div className="who"><span className="pos" aria-hidden="true">{i + 1}</span><Avatar name={name(w)} /><div style={{ minWidth: 0 }}><b>{name(w)}</b>
+                <span className="flags">
+                  {w.status === "offered" ? <span className="tag ok">Spot held for them{w.offerExpiresAt ? ` until ${at(w.offerExpiresAt, c.timezone)}` : ""}</span>
+                    : <span className="tag">{w.mode === "automatic" ? "Books automatically" : "Ask first"}</span>}
+                </span>
+                {canBook && !ended && (
+                  <span className="pacts" role="group" aria-label={`Waitlist for ${name(w)}`}>
+                    <button type="button" className="linkbtn" disabled={wl.busy} onClick={() => bookWaiting(w)}>Book in now</button>
+                    {w.status !== "offered" && !started && openSpots > 0 && <button type="button" className="linkbtn" disabled={wl.busy} onClick={() => holdFor(w)}>Hold a spot</button>}
+                  </span>
+                )}
+              </div></div>
               {canBook && <button type="button" className="btn sm" disabled={wl.busy} onClick={() => removeWaiting(w)} aria-label={`Remove ${name(w)} from the waitlist`}>Remove</button>}
             </li>
           ))}</ol>

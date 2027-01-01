@@ -630,6 +630,10 @@ export const markAllAttendance = z.object({
 });
 
 // ---- Waitlist ---------------------------------------------------------------
+/** Staff book a waiting client in now (a full class gets a spot added, after asking). */
+export const bookFromWaitlist = z.object({ notifyClient: z.boolean().default(true), acknowledge });
+/** Staff hold a free spot for a waiting client, even out of turn (after asking). */
+export const offerWaitlistSpot = z.object({ acknowledge });
 export const joinWaitlist = z.object({
   sessionId: id,
   clientId: id.optional(),

@@ -210,6 +210,8 @@ export const FLAG_TITLES: Record<FlagCode, string> = {
   in_the_past: "Date is in the past",
   far_future: "Date is over a year away",
   over_room_limit: "More spots than the room holds",
+  adds_spot: "This adds a spot",
+  skips_queue: "Others are ahead in the queue",
   clients_affected: "Booked clients will be affected",
   waitlist_affected: "Waitlisted clients will be affected",
   short_notice: "Short notice",

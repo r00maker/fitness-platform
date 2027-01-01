@@ -368,6 +368,29 @@ try {
       await p.getByRole("button", { name: "Remove Zoe Lee from the waitlist" }).click();
       await p.getByRole("heading", { name: "Waitlist" }).waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       ok(`${label}: and taken off it`, (await p.getByRole("heading", { name: "Waitlist" }).count()) === 0 && /off the waitlist/.test(await p.locator(".toast").innerText().catch(() => "")));
+      // The waitlist by hand: Book in now adds a spot for someone on a full class's waitlist (after asking).
+      await call(owner, "POST", "/waitlist", { sessionId: one.id, clientId: extra.Zoe.id, mode: "automatic", acknowledge: ["outside_booking_window"] }).then(async (r) => r.error?.flags ? call(owner, "POST", "/waitlist", { sessionId: one.id, clientId: extra.Zoe.id, mode: "automatic", acknowledge: r.error.flags.map((f) => f.code) }) : r);
+      await p.reload();
+      const zoeWait = p.getByRole("group", { name: "Waitlist for Zoe Lee" });
+      await zoeWait.waitFor({ timeout: 8000 }).catch(() => {});
+      ok(`${label}: each person waiting shows how they'll be booked, with Book in now (no spot to hold while full)`, /Books automatically/.test(await p.locator(".card", { hasText: "Waitlist" }).innerText().catch(() => "")) && (await zoeWait.getByRole("button", { name: "Book in now" }).count()) === 1 && (await zoeWait.getByRole("button", { name: "Hold a spot" }).count()) === 0);
+      await zoeWait.getByRole("button", { name: "Book in now" }).click();
+      const addSpot = p.getByRole("alertdialog");
+      await addSpot.waitFor({ timeout: 5000 }).catch(() => {});
+      ok(`${label}: Book in now on a full class asks first, saying it adds a spot`, /The class is full \(1 of 1\)\. Booking Zoe Lee in adds a spot, so it goes up to 2\./.test(await addSpot.innerText().catch(() => "")), await addSpot.innerText().catch(() => ""));
+      // The question shows in the waitlist card, at the foot of the page: bring it to the middle (clear of the Ask button).
+      await addSpot.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await addSpot.getByRole("button", { name: "Yes, go ahead" }).click();
+      // While the answer is sent the question stays, greyed out; wait for it to go (or a new question).
+      const settledAsk = () => p.waitForFunction(() => { const d = document.querySelector('[role="alertdialog"]'); return !d || !d.querySelector("button")?.hasAttribute("disabled"); }, null, { timeout: 10000 }).catch(() => {});
+      await settledAsk();
+      for (let i = 0; i < 2; i++) { const more = p.getByRole("alertdialog"); if (!(await more.count())) break; await more.evaluate((el) => el.scrollIntoView({ block: "center" })); await more.getByRole("button", { name: "Yes, go ahead" }).click(); await settledAsk(); }
+      await p.getByText(/Zoe Lee is booked in, with a spot added for them/).waitFor({ timeout: 8000 }).catch(() => {});
+      const oneNow = await call(owner, "GET", `/sessions/${one.id}`);
+      ok(`${label}: Zoe is booked in from the waitlist, with a second spot`, oneNow.capacity === 2 && oneNow.roster.some((r) => r.clientId === extra.Zoe.id && r.status === "confirmed") && !(oneNow.waitlist ?? []).length, `${oneNow.capacity} ${JSON.stringify(oneNow.waitlist)}`);
+      if (label === "desk") await shot("waitlist-by-hand");
+      // Tidy up: Zoe's booking is cancelled with her class given back.
+      { const zb = oneNow.roster.find((r) => r.clientId === extra.Zoe.id); const c1 = await call(owner, "POST", `/bookings/${zb.id}/cancel`, { refund: "credit", notifyClient: false }); if (c1.error?.flags) await call(owner, "POST", `/bookings/${zb.id}/cancel`, { refund: "credit", notifyClient: false, acknowledge: c1.error.flags.map((f) => f.code) }); }
       // Yesterday's class: Ivy paid at the studio, so Refund gives her a free class credit (never money).
       const past = [...(await calOn(plusDays(today, -1))), ...(await calOn(plusDays(today, -2)))].find((x) => Date.parse(x.endsAt) < Date.now() && x.capacity === 6 && x.classType.name === "Mat Pilates");
       await p.goto(`${APP}/classes/${past.id}`);
