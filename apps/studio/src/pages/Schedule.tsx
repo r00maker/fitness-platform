@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, type ApiError } from "../lib/api";
 import { addDays, addMonths, clock, dayNum, longDay, minutesBetween, monthLabel, monthStart, plural, sameMonth, shortDay, todayIn, weekLabel, weekStart } from "../lib/format";
@@ -7,6 +7,7 @@ import { Avatar, Notice, useToast } from "../components/ui";
 import { TimeGrid, flagText } from "./TimeGrid";
 import { ClassForm } from "../components/ClassForm";
 import { CoverMany } from "../components/CoverMany";
+import { EditMany, type Picked } from "../components/EditMany";
 import { Modal } from "../components/Modal";
 import { useConfirm } from "../components/Confirm";
 
@@ -55,6 +56,16 @@ export function Schedule() {
   const canEdit = studio?.role === "owner" || studio?.role === "admin";
   const [adding, setAdding] = useState<{ date: string; startTime?: string; appointment?: boolean } | null>(null);
   const [coverMany, setCoverMany] = useState(false);
+  /** Edit many: the window, and classes picked on the calendar (null when not picking). */
+  const [editMany, setEditMany] = useState(false);
+  const [picking, setPicking] = useState<Map<string, Picked> | null>(null);
+  const [pickedList, setPickedList] = useState<Picked[]>([]);
+  const togglePick = (s: CalSession) => setPicking((m) => {
+    const n = new Map(m ?? []);
+    if (n.has(s.id)) n.delete(s.id);
+    else n.set(s.id, { id: s.id, booked: s.booked, label: `${shortDay(s.localDate)} · ${clock(s.localStartTime)} · ${s.classType.name}${s.instructor ? ` · ${s.instructor.name}` : ""}` });
+    return n;
+  });
   /** A class dragged to a new time, waiting for "Move it". */
   const [moving, setMoving] = useState<{ s: CalSession; date: string; startTime: string } | null>(null);
   const [reload, setReload] = useState(0);
@@ -102,12 +113,26 @@ export function Schedule() {
       <div className="pagehead"><h1>{staffView ? "Schedule" : "My schedule"}</h1>
         <div className="row">
           {(canEdit || role === "instructor") && <button type="button" className="btn" onClick={() => setCoverMany(true)}>{canEdit ? "Cover several classes" : "Ask for cover on several classes"}</button>}
+          {canEdit && <button type="button" className="btn" aria-pressed={!!picking} onClick={() => { setPicking(null); setEditMany(true); }}>Edit many</button>}
           {canEdit && <button type="button" className="btn" onClick={() => setAdding({ date, appointment: true })}>+ New appointment</button>}
           {canEdit && <button type="button" className="btn primary" onClick={() => setAdding({ date })}>+ New class</button>}
         </div>
       </div>
       {coverMany && <CoverMany self={canEdit || !userId ? undefined : { userId }} onClose={() => setCoverMany(false)} onDone={(m) => { setCoverMany(false); say(m); setReload((n) => n + 1); }} />}
       {adding && <ClassForm preset={adding} onClose={() => setAdding(null)} onDone={(r) => { setAdding(null); say(r.message); setReload((n) => n + 1); if (r.date !== date) set({ date: r.date }); }} />}
+      {editMany && today && <EditMany today={today} picked={pickedList}
+        onPick={() => { setEditMany(false); setPicking(new Map()); say("Tap the classes you want to change, then press Next."); }}
+        onClose={() => { setEditMany(false); setPickedList([]); }}
+        onDone={(msg) => { setEditMany(false); setPickedList([]); say(msg); setReload((n) => n + 1); }} />}
+      {picking && (
+        <div className="pickbar" role="region" aria-label="Picked classes">
+          <span><b>{plural(picking.size, "class", "classes")}</b> picked. Tap classes to pick or unpick them.</span>
+          <span className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn ghost" onClick={() => { setPicking(null); setPickedList([]); }}>Stop picking</button>
+            <button type="button" className="btn primary" disabled={!picking.size} onClick={() => { setPickedList([...picking.values()]); setPicking(null); setEditMany(true); }}>Next</button>
+          </span>
+        </div>
+      )}
       {moving && <MoveClass m={moving} onClose={() => setMoving(null)} onDone={(msg) => { setMoving(null); say(msg); setReload((n) => n + 1); }} />}
       {toast}
       <div className="toolbar">
@@ -141,13 +166,15 @@ export function Schedule() {
       {err && <Notice kind="error" title="The schedule didn't load">{err}</Notice>}
       {!cal && !err && <p className="loading">Loading…</p>}
       {shown && (
-        <div className={`canvas${loading ? " stale" : ""}`} aria-busy={loading}>
+        <PickContext.Provider value={picking ? { picked: new Set(picking.keys()), toggle: togglePick } : null}>
+        <div className={`canvas${loading ? " stale" : ""}${picking ? " picking" : ""}`} aria-busy={loading}>
           {view === "month"
             ? phone ? <PhoneMonth cal={shown} date={date} today={today} staffView={staffView} onPick={(d) => set({ date: d })} onDay={(d) => set({ view: "day", date: d })} />
               : <Month cal={shown} date={date} today={today} staffView={staffView} onDay={(d) => set({ view: "day", date: d })} />
             : view === "week" && phone ? <DayList cal={shown} days={Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} today={today} staffView={staffView} />
-            : <TimeGrid days={view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} sessions={shown.sessions} today={today} nowMin={nowMin} staffView={staffView} closedOn={(d) => closedOn(shown, d)} onSlot={canEdit && !phone ? (d, t) => setAdding({ date: d, startTime: t }) : undefined}  onMove={canEdit && !phone ? (s, d, t) => setMoving({ s, date: d, startTime: t }) : undefined} onRefuse={say} />}
+            : <TimeGrid days={view === "day" ? [date] : Array.from({ length: 7 }, (_, i) => addDays(weekStart(date), i))} sessions={shown.sessions} today={today} nowMin={nowMin} staffView={staffView} closedOn={(d) => closedOn(shown, d)} onSlot={canEdit && !phone && !picking ? (d, t) => setAdding({ date: d, startTime: t }) : undefined}  onMove={canEdit && !phone && !picking ? (s, d, t) => setMoving({ s, date: d, startTime: t }) : undefined} onRefuse={say} />}
         </div>
+        </PickContext.Provider>
       )}
     </>
   );
@@ -156,12 +183,18 @@ export function Schedule() {
 const closedOn = (cal: Calendar, d: string) => cal.closures.filter((c) => c.startDate <= d && c.endDate >= d);
 const forDay = (cal: Calendar, d: string) => cal.sessions.filter((s) => s.localDate === d).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
+/** Edit many: while picking classes on the calendar, tapping a class picks it instead of opening it. */
+export const PickContext = createContext<{ picked: Set<string>; toggle(s: CalSession): void } | null>(null);
+
 /** A class as a row: time, colour, name, who and where, how full. */
 export function ClassRow({ s, staffView }: { s: CalSession; staffView: boolean }) {
   const cx = s.status === "cancelled";
   const flags = s.flags.map(flagText).filter(Boolean);
+  const pick = useContext(PickContext);
+  const canPick = !!pick && !cx;
   return (
-    <Link to={`/classes/${s.id}`} className={`crow ${cx ? "cx" : ""}`} style={{ ["--t" as string]: s.color }}>
+    <Link to={`/classes/${s.id}`} className={`crow ${cx ? "cx" : ""} ${canPick && pick!.picked.has(s.id) ? "pickedon" : ""}`} style={{ ["--t" as string]: s.color }}
+      aria-pressed={canPick ? pick!.picked.has(s.id) : undefined} onClick={canPick ? (e) => { e.preventDefault(); pick!.toggle(s); } : undefined}>
       <span className="t"><b>{clock(s.localStartTime)}</b>{minutesBetween(s.startsAt, s.endsAt)} min</span>
       <span className="c" aria-hidden="true" />
       <span className="m"><b>{s.classType.name}</b>

@@ -1726,8 +1726,53 @@ try {
         await p.getByText(/Appointment created\. Leo is booked in\./).waitFor({ timeout: 8000 }).catch(() => {});
         const made = (await calOn(dragDay)).find((x) => x.localDate === dragDay && x.classType.id === apptType.id);
         ok(`${label}: it's on the schedule as an appointment, with Leo booked in`, !!made && made.isAppointment === true && made.booked === 1 && made.localStartTime.startsWith("15:00"), JSON.stringify(made ?? {}).slice(0, 200));
-        if (made) await call(owner, "DELETE", `/sessions/${made.id}`, { reason: "Test", refund: "credit" });
+        if (made) {
+          // Tidy up: it has a booking, so the API asks first; answer it.
+          const first = await call(owner, "DELETE", `/sessions/${made.id}`, { reason: "Test", refund: "credit", notifyClients: false });
+          if (first.error?.flags) await call(owner, "DELETE", `/sessions/${made.id}`, { reason: "Test", refund: "credit", notifyClients: false, acknowledge: first.error.flags.map((f) => f.code) });
+        }
         await call(owner, "DELETE", `/class-types/${apptType.id}`, {});
+
+        // Edit many (as in the preview): choose classes with filters and change them together, then
+        // pick them on the calendar and cancel them together.
+        const samId = (await call(owner, "GET", "/staff")).find((x) => x.firstName === "Sam")?.id;
+        const manyDay = plusDays(D, 9);
+        const mk = (t) => call(owner, "POST", "/sessions", { classTypeId: type.id, locationId: loc.id, instructorId: samId, capacity: 8, durationMinutes: 50, date: manyDay, startTime: t, acknowledge: ["unusual_start_time", "possible_duplicate", "far_future", "room_double_booked", "instructor_double_booked", "closed_day"] });
+        const m1 = await mk("08:00"), m2 = await mk("09:00");
+        await p.goto(`${APP}/schedule?view=week&date=${manyDay}`); await settled();
+        await p.getByRole("button", { name: "Edit many" }).click();
+        await dialog.getByRole("heading", { name: "Edit many classes" }).waitFor();
+        await dialog.getByRole("button", { name: "Choose dates" }).click();
+        await dialog.getByLabel("From").fill(manyDay);
+        await dialog.getByLabel("To", { exact: true }).fill(manyDay);
+        await dialog.getByRole("group", { name: "Instructors" }).getByRole("button", { name: "Sam Lee" }).click();
+        await dialog.locator(".bkcount", { hasText: "2 classes" }).waitFor({ timeout: 8000 }).catch(() => {});
+        ok(`${label}: Edit many counts the classes the filters match`, /2 classes, none booked yet/.test(await dialog.locator(".bkcount").innerText().catch(() => "")), await dialog.locator(".bkcount").innerText().catch(() => ""));
+        if (label === "desk") await shot("edit-many");
+        await dialog.getByRole("button", { name: "Next: what to change" }).click();
+        await dialog.getByLabel("Spots available").fill("12");
+        await dialog.getByRole("button", { name: "Change 2 classes" }).click();
+        for (let i = 0; i < 2; i++) { const sure = dialog.getByRole("alertdialog"); if (!(await sure.waitFor({ timeout: 2500 }).then(() => true, () => false))) break; await sure.getByRole("button", { name: "Yes, go ahead" }).click(); }
+        await p.getByText(/^Changed 2 classes\./).waitFor({ timeout: 8000 }).catch(() => {});
+        const caps = await Promise.all([m1, m2].map(async (x) => (await call(owner, "GET", `/sessions/${x.id}`)).capacity));
+        ok(`${label}: and changes them together`, caps.every((c) => c === 12), caps.join(","));
+        // Pick on the calendar, then cancel both.
+        await p.getByRole("button", { name: "Edit many" }).click();
+        await dialog.getByRole("button", { name: "Pick on the calendar" }).click();
+        await p.getByRole("region", { name: "Picked classes" }).waitFor();
+        for (const x of [m1, m2]) await p.locator(`a[href="/classes/${x.id}"]`).click();
+        ok(`${label}: picking classes on the calendar picks them, without opening them`, /2 classes/.test(await p.getByRole("region", { name: "Picked classes" }).innerText()) && /\/schedule/.test(p.url()) && (await p.locator(".ev.pickedon").count()) === 2);
+        const stepClick = async (name, loc) => { try { await loc.click({ timeout: 8000 }); } catch (e) { await shot(`edit-many-stuck-${name}`); throw new Error(`${name}: ${e.message.split("\n")[0]} · url ${p.url()} · dialog: ${(await dialog.innerText().catch(() => "none")).slice(0, 300)}`); } };
+        await stepClick("next", p.getByRole("region", { name: "Picked classes" }).getByRole("button", { name: "Next" }));
+        await dialog.getByRole("button", { name: "Picked on the calendar (2)" }).waitFor({ timeout: 5000 }).catch(() => {});
+        await stepClick("cancel-these", dialog.getByRole("button", { name: "Cancel these classes…" }));
+        // Nothing is cancelled until the last step: it asks for a reason and what booked clients get.
+        ok(`${label}: Cancel these classes… asks first, and cancels nothing yet`, (await dialog.getByRole("heading", { name: "Cancel many classes" }).count()) === 1 && (await call(owner, "GET", `/sessions/${m1.id}`)).status === "scheduled");
+        await stepClick("cancel-2", dialog.getByRole("button", { name: "Cancel 2 classes" }));
+        for (let i = 0; i < 2; i++) { const sure = dialog.getByRole("alertdialog"); if (!(await sure.waitFor({ timeout: 2500 }).then(() => true, () => false))) break; await sure.getByRole("button", { name: "Yes, go ahead" }).click(); }
+        await p.getByText(/^Cancelled 2 classes\./).waitFor({ timeout: 8000 }).catch(() => {});
+        const sts = await Promise.all([m1, m2].map(async (x) => (await call(owner, "GET", `/sessions/${x.id}`)).status));
+        ok(`${label}: and cancels the picked ones together`, sts.every((x) => x === "cancelled"), sts.join(","));
       }
 
       // Feedback and Reviews (as in the preview): Ivy's 2-star review and her note about the changing room.
