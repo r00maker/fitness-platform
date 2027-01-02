@@ -1,13 +1,16 @@
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, lt } from "drizzle-orm";
 import { can, type WaitlistMode, type WaitlistModeSetting } from "@studio/shared";
 import type { DbOrTx } from "../../db/client.js";
-import { bookings, waitlistEntries } from "../../db/schema.js";
+import { bookings, classSessions, rooms, waitlistEntries } from "../../db/schema.js";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
 import type { Flags } from "../../lib/flags.js";
 import type { AuthContext } from "../../plugins/auth.js";
 import { bookingWindow, weeklyBookings, windowMessage, windowStatus } from "../bookings/rules.js";
 import { choosePayment, createBooking } from "../bookings/service.js";
-import { assertMemberWithRole, confirmedCount, getOrg, heldOfferCount, locationZone, lockSession } from "../sessions/context.js";
+import { assertMemberWithRole, confirmedCount, describeSession, getOrg, heldOfferCount, locationZone, lockSession, userName } from "../sessions/context.js";
+import { audit } from "../../lib/audit.js";
+import { notify } from "../notifications/outbox.js";
+import { DateTime } from "luxon";
 import { fillOpenSpots } from "./engine.js";
 import { requireWaiver } from "../clients/waivers.js";
 
@@ -144,4 +147,68 @@ export async function leaveWaitlist(tx: DbOrTx, auth: AuthContext, entryId: stri
   if (!["waiting", "offered"].includes(e.status)) throw conflict("not_waiting", "You're not on this waitlist any more.");
   await tx.update(waitlistEntries).set({ status: "left" }).where(eq(waitlistEntries.id, e.id));
   if (e.status === "offered") await fillOpenSpots(tx, auth.orgId, e.sessionId, now);
+}
+
+// --- Staff, by hand (owners and admins) ---------------------------------------------------
+
+/** A waiting (or offered) entry staff can act on, with its class. */
+async function staffEntry(tx: DbOrTx, auth: AuthContext, entryId: string, now: Date) {
+  if (!can(auth.role, "manageBookings")) throw forbidden();
+  const e = await ownEntry(tx, auth, entryId);
+  if (!["waiting", "offered"].includes(e.status)) throw conflict("not_waiting", "They're not on this waitlist any more.");
+  const session = await lockSession(tx, auth.orgId, e.sessionId);
+  if (session.status !== "scheduled") throw conflict("class_cancelled", "This class has been cancelled.");
+  if (session.endsAt <= now) throw conflict("class_finished", "This class has finished.");
+  return { e, session };
+}
+
+/**
+ * Book someone in from the waitlist now. If the class is full, it asks first and adds a spot
+ * for them (never past what the room holds). They're told, as with any staff booking.
+ */
+export async function bookFromWaitlist(tx: DbOrTx, auth: AuthContext, entryId: string, input: { notifyClient: boolean }, flags: Flags, now = new Date()) {
+  const { e, session } = await staffEntry(tx, auth, entryId, now);
+  const holding = e.status === "offered" && !!e.offerExpiresAt && e.offerExpiresAt > now;
+  const open = session.capacity - (await confirmedCount(tx, session.id)) - (await heldOfferCount(tx, session.id));
+  let addedSpot = false;
+  if (!holding && open <= 0) {
+    const name = await userName(tx, e.clientId);
+    if (session.roomId) {
+      const [r] = await tx.select({ name: rooms.name, capacity: rooms.capacity }).from(rooms).where(eq(rooms.id, session.roomId));
+      if (r?.capacity && session.capacity + 1 > r.capacity) throw conflict("room_full", `${r.name} holds ${r.capacity} people and the class is full, so there's no room to add ${name}. Move the class to a bigger room first.`);
+    }
+    flags.confirm({ code: "adds_spot", sessionId: session.id, message: `The class is full (${session.capacity} of ${session.capacity}). Booking ${name} in adds a spot, so it goes up to ${session.capacity + 1}.` });
+    await tx.update(classSessions).set({ capacity: session.capacity + 1 }).where(eq(classSessions.id, session.id));
+    addedSpot = true;
+  }
+  const booking = await createBooking(tx, auth, { sessionId: session.id, clientId: e.clientId, notifyClient: input.notifyClient }, flags, now);
+  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "waitlist.booked_by_staff", entityType: "waitlist_entry", entityId: e.id, details: { addedSpot } });
+  return { booking, addedSpot, capacity: session.capacity + (addedSpot ? 1 : 0) };
+}
+
+/**
+ * Hold a free spot for this person (as "Ask me first" does), even if others are ahead of them: it
+ * asks first when they are. They're told and have the studio's hold time to confirm.
+ */
+export async function offerSpot(tx: DbOrTx, auth: AuthContext, entryId: string, flags: Flags, now = new Date()) {
+  const { e, session } = await staffEntry(tx, auth, entryId, now);
+  if (e.status === "offered") throw conflict("already_offered", "A spot is already being held for them.");
+  if (session.startsAt <= now) throw conflict("class_started", "This class has started, so a spot can't be held. Book them in instead.");
+  const open = session.capacity - (await confirmedCount(tx, session.id)) - (await heldOfferCount(tx, session.id));
+  if (open <= 0) throw conflict("no_open_spot", "There's no free spot to hold. To add one for them, use Book in now.");
+  const [{ n: ahead } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(waitlistEntries)
+    .where(and(eq(waitlistEntries.sessionId, session.id), eq(waitlistEntries.status, "waiting"), lt(waitlistEntries.createdAt, e.createdAt)));
+  const name = await userName(tx, e.clientId);
+  if (ahead) flags.confirm({ code: "skips_queue", sessionId: session.id, message: `${ahead === 1 ? "1 person is" : `${ahead} people are`} ahead of ${name} on the waitlist. Hold the spot for ${name} anyway?` });
+  const org = await getOrg(tx, auth.orgId);
+  const zone = await locationZone(tx, auth.orgId, session.locationId);
+  const { closesAt } = bookingWindow(org, session.startsAt, zone);
+  const holdEnds = new Date(Math.min(now.getTime() + org.waitlistHoldMinutes * 60_000, Math.max(closesAt.getTime(), now.getTime() + 60_000), session.startsAt.getTime()));
+  await tx.update(waitlistEntries).set({ status: "offered", offerExpiresAt: holdEnds }).where(eq(waitlistEntries.id, e.id));
+  const info = await describeSession(tx, session);
+  await notify(tx, { orgId: auth.orgId, userIds: [e.clientId], template: "waitlist.offered", data: { ...info, waitlistEntryId: e.id, holdUntil: holdEnds.toISOString(), holdUntilLocal: DateTime.fromJSDate(holdEnds, { zone: info.timezone }).toFormat("HH:mm") } });
+  await audit(tx, { orgId: auth.orgId, actorId: auth.userId, action: "waitlist.offered_by_staff", entityType: "waitlist_entry", entityId: e.id, details: { ahead } });
+  return { offered: true, holdUntil: holdEnds.toISOString(), holdMinutes: Math.round((holdEnds.getTime() - now.getTime()) / 60_000) };
 }

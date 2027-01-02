@@ -307,6 +307,10 @@ export const FLAG_CODES = [
   "far_future",
   // Capacity
   "over_room_limit",
+  /** Staff booking someone in from a full class's waitlist adds a spot for them. */
+  "adds_spot",
+  /** Staff holding a spot for someone who isn't first in the waitlist queue. */
+  "skips_queue",
   // People affected
   "clients_affected",
   "waitlist_affected",

@@ -31,6 +31,20 @@ export async function waitlistRoutes(app: FastifyInstance) {
     await inTx(app, (tx) => svc.leaveWaitlist(tx, req.auth, id));
     return reply.code(204).send();
   });
+  /** Staff, by hand: book a waiting client in now (adding a spot if the class is full, after asking). */
+  app.post("/waitlist/:id/book", async (req, reply) => {
+    const { id } = parse(idParam, req.params);
+    const input = parse(schemas.bookFromWaitlist, req.body ?? {});
+    const result = await withFlags(app, input.acknowledge, (tx, flags) => svc.bookFromWaitlist(tx, req.auth, id, input, flags));
+    reply.code(201);
+    return result;
+  });
+  /** Staff, by hand: hold a free spot for this person, even out of turn (after asking). */
+  app.post("/waitlist/:id/offer", async (req) => {
+    const { id } = parse(idParam, req.params);
+    const { acknowledge } = parse(schemas.offerWaitlistSpot, req.body ?? {});
+    return withFlags(app, acknowledge, (tx, flags) => svc.offerSpot(tx, req.auth, id, flags));
+  });
   app.get("/me/waitlist", async (req) => {
     const rows = await app.db
       .select()
